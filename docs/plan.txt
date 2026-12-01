@@ -48,7 +48,9 @@ must form shapes it has never seen during training.
 -----------------
 Simulator
   - 2D point-mass dynamics (position, velocity, acceleration), PyTorch.
-  - Drag and a small control lag (following Back to Newton's Laws).
+  - Plain Newtonian physics: no drag, no control lag.
+  - Semi-implicit Euler (v += a*dt, then p += v*dt), acceleration magnitude
+    capped at 2 m/s^2 in the simulator.
 
 Policy
   - One small MLP shared by all drones (decentralized execution, no communication).
@@ -101,7 +103,7 @@ Demo
 ---------
 Phase 1 - Differentiable simulator
   - 2D point-mass drones, every step differentiable (PyTorch).
-  - Add drag and control lag.
+  - Plain physics (no drag, no lag), acceleration cap.
   Done when: hand-set accelerations move drones correctly and gradients flow
   through a full rollout.
 

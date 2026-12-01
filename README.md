@@ -27,7 +27,7 @@ The full plan is in [docs/plan.txt](docs/plan.txt).
 
 | Phase | Focus | Done when | Status |
 | --- | --- | --- | --- |
-| 1 | Differentiable simulator | Hand-set accelerations move drones correctly; gradients flow through a full rollout | |
+| 1 | Differentiable simulator | Hand-set accelerations move drones correctly; gradients flow through a full rollout | ✅ Done, see [docs/phase1.md](docs/phase1.md) |
 | 2 | Shared decentralized policy | Forward pass runs for any N from 6 to 24 | |
 | 3 | Loss + stable training | No exploding gradients at N = 6, 12, 24 | |
 | 4 | Train + generalize | ≥ 95% coverage on training shapes; unseen-font results recorded | |
@@ -42,8 +42,10 @@ Requires Python 3.11 and [uv](https://docs.astral.sh/uv/).
 
 ```bash
 uv sync          # create .venv and install dependencies
-uv run pytest    # run the tests (once there are some)
+uv run pytest    # run the tests
 ```
+
+Each phase has a notebook in `notebooks/` that runs end to end (open it in VS Code with the project's `.venv` kernel), and a tracking file `docs/phase<N>.md` with its motivation, setup and results.
 
 ## Repo layout
 
@@ -52,7 +54,8 @@ uv run pytest    # run the tests (once there are some)
 | `swarm/` | Core package: simulator, policy, losses, training |
 | `configs/` | Experiment settings |
 | `notebooks/` | One runnable notebook per phase |
-| `docs/` | Plan and write-ups |
+| `tests/` | pytest checks |
+| `docs/` | Plan, one `phase<N>.md` per phase, figures in `docs/figures/` |
 | `archive/` | The previous attempt (8–96 drones, loss/stabilizer grid study), kept for reference. Its code imports `swarm`, so it does not run as-is from inside `archive/`. |
 
 ## References
