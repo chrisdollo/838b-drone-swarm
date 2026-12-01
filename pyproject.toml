@@ -18,6 +18,7 @@ dependencies = [
 [tool.pytest.ini_options]
 pythonpath = ["."]   # so tests can `import swarm` from the repo root
 testpaths = ["tests"]
+norecursedirs = ["archive", ".venv"]   # archived code imports the old `swarm` package
 
 [dependency-groups]
 dev = [

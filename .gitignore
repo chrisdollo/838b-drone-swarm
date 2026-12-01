@@ -9,13 +9,33 @@ wheels/
 # Virtual environments
 .venv
 
-# Training outputs (checkpoints, logs)
+# Training outputs (checkpoints, logs) - matches runs/ anywhere, incl. archive/runs/
 runs/
 wandb/
 
-# OS
-.DS_Store
+# Notebooks
+.ipynb_checkpoints/
 
 # Tool caches
 .pytest_cache/
-.ipynb_checkpoints/
+.ruff_cache/
+.mypy_cache/
+
+# Web demo (Phase 7)
+node_modules/
+
+# LaTeX build files (report, Phase 8); keep .tex and final .pdf
+*.aux
+*.log
+*.out
+*.toc
+*.bbl
+*.blg
+*.fls
+*.fdb_latexmk
+*.synctex.gz
+
+# Local secrets / editor / OS
+.env
+.idea/
+.DS_Store

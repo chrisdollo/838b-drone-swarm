@@ -1,0 +1,225 @@
+I'm a master's student working on a final project for a graduate course on
+differentiable programming (CMSC 838B). The project has drifted and I need
+help to reframe and focus it before the deadline. Below is the full context:
+what the project was supposed to be, what has been built and measured so far,
+and the open questions. Please read it all, then answer the request at the end.
+
+Today: November 21. Final deadline: December 17 (about 3.5 weeks left).
+
+==============================================================================
+1. THE PROJECT IDEA
+==============================================================================
+
+Title: Decentralized Swarm Shape Formation via Differentiable Simulation
+
+Core idea
+  Every drone in a swarm runs the SAME small neural network on what it senses
+  locally (nearby drones, nearby target points, its own velocity) and outputs
+  an acceleration. There is no central controller and no communication at run
+  time. The network is trained by backpropagating a formation loss through a
+  differentiable physics simulator written in PyTorch (backpropagation through
+  time, BPTT), instead of reinforcement learning or hand-written rules.
+  "Centralized training, decentralized execution."
+
+Original success criteria (from the proposal)
+  1. It trains: the shared policy reliably forms target shapes with stable
+     training.
+  2. It beats or matches baselines: shape quality comparable to PPO or better,
+     and training clearly faster than PPO.
+  3. It shows decentralized properties (at least two of): scaling (train on N
+     drones, works on 2N), self-healing (re-forms after drones are removed),
+     generalization (shapes never seen in training).
+  4. A browser demo: the trained policy runs live with shape selection, a
+     drone-count slider and click-to-remove.
+
+Original phase plan
+  Phase 1  differentiable simulator + toy optimization        (done)
+  Phase 2  shared policy + training                            (mostly done)
+  Phase 3  baselines: Hungarian + PD (centralized), potential
+           field (hand-designed decentralized), PPO (RL)        (NOT started; was due Nov 17)
+  Phase 4  experiments: scaling, self-healing, generalization,
+           training speed vs PPO                               (not started)
+  Phase 5  browser demo + final report                         (not started)
+
+  Along the way a second, slightly different plan appeared in my notes:
+  text/word formation (drones spelling words like a light show), failure
+  recovery vs a centralized Hungarian baseline that must replan, an optional
+  3D extension, and a "type text and watch the swarm form it" demo. So there
+  are currently two overlapping visions of what the final result is.
+
+==============================================================================
+2. WHAT HAS BEEN BUILT AND MEASURED
+==============================================================================
+
+---- Phase 1: differentiable simulator + toy optimization ----
+
+Simulator
+  2D point-mass drones, semi-implicit Euler:
+    v_{t+1} = (1 - c*dt) v_t + dt * a_t,     p_{t+1} = p_t + dt * v_{t+1}
+  dt = 0.05 s, T = 100 steps (5 s), damping c = 0.5, acceleration bounded by
+  a = a_max * tanh(raw), a_max = 2. Pure PyTorch, so autograd sees every step.
+
+Toy optimization (no network)
+  Directly optimize the 100 x N accelerations of one scene so 32 drones form
+  a circle. Works (loss 0.0327 -> 0.00065, near the best possible). Lessons:
+  cosine learning-rate decay is needed with Adam; a fixed plan does not
+  transfer to new start positions (which motivates a policy).
+
+Extra Phase 1 findings (per-scene planning)
+  - Scoring only the final frame makes drones slow: they use all the time
+    available and arrive at the last step.
+  - Scoring every step makes them fast but erratic: they overshoot, don't
+    hold position, and switch target slots at the last second.
+
+---- Phase 2: shared decentralized policy ----
+
+Policy
+  MLP 39 -> 64 -> 64 -> 2, SiLU, 6,850 parameters, copied onto every drone.
+  Input per drone (all relative to the drone):
+    offsets to 6 nearest drones (12), offsets to 8 nearest goal slots (16),
+    "is each of those slots taken?" (8), collision distance (1), own velocity (2).
+  Output: acceleration a_max * tanh(.).
+
+Task (current version, "v3")
+  One goal slot per drone (N drones, N slots). Slots are laid out on the shape
+  with anchors at corners, stroke ends and junctions. The drone does not know
+  which slot is "its" slot; it has to find a free one.
+
+Training
+  - Each batch: 32 random scenes, swarm size N drawn uniformly from 8 to 96,
+    one shape family, random scale/rotation/position, random start positions.
+  - Training shapes: circle, square, line, triangle, pentagon, random polygon,
+    random polyline. Held-out shapes (never trained on): star, heart, spiral.
+    (Text/letters existed in earlier versions but were set aside to fix the
+    loss on simple shapes first.)
+  - Closed-loop rollout observe -> policy -> sim, loss on the trajectory,
+    BPTT through all steps. Adam, lr 3e-3 -> 3e-4 cosine, gradient clip 1,
+    rollout-length curriculum 40 -> 70 -> 100 steps, 3,000 iterations.
+  - Loss = formation loss + 10 * collision penalty + 0.01 * effort.
+
+Evaluation
+  Fixed benchmark (seed 2026) at N = 8, 16, 24, 32, 48, 64, 96, training and
+  held-out shapes. Drones are matched one-to-one to slots (Hungarian) and
+  scored with:
+    slots filled  (main metric) share of slots whose drone is within 0.4 spacings
+    formed        share of scenes whose mean slot error drops below 0.5 spacings and stays
+    steps to form when that happens
+    close pairs   drone pairs closer than the collision distance at the end
+
+Phase 2 history (slots filled, training / held-out shapes)
+  - Chamfer loss (no one-to-one constraint):           42% / 50%
+    Problem: two drones share a slot and leave a neighbour empty; training
+    loss falls while slots filled does not improve.
+  - Loss study: matching (Hungarian), Sinkhorn (soft optimal transport),
+    energy distance (MMD), Laplacian formation-similarity loss (Quan et al.,
+    T-RO 2023). First attempt: most of them COLLAPSED once rollouts reached
+    100 steps, because gradients exploded (norms up to 1e13). Matching-type
+    losses taught a high-gain "bang-bang" controller whose closed-loop
+    Jacobians multiply into huge gradients over 100 steps.
+  - Fix: truncated BPTT (cut every 25 steps) + a smoothed energy distance.
+    Energy distance needs no assignment and has built-in drone repulsion.
+    Result: 69% / 74%, stable training.
+
+---- The grid study (most recent work) ----
+
+Full factorial grid, 100 runs, 3,000 iterations each, one seed, on a Colab A100:
+  5 formation losses   chamfer, matching, sinkhorn, energy, laplacian
+  2 loss forms         plain, robust (Huber / smoothed)
+  5 time weightings    final step only; last 20% of steps; every step;
+                       terminal (half final + half uniform); discounted (0.95^(T-t))
+  2 stabilizers        truncated BPTT (25 steps); temporal gradient decay
+                       (alpha 0.92, Zhang et al. 2024 "Back to Newton's Laws")
+
+Average slots filled per option (mean of train and held-out):
+  Loss:      energy 60%, chamfer 54%, laplacian 34%, sinkhorn 33%, matching 32%
+  Time:      final 64%, last 43%, terminal 41%, discount 35%, every 29%
+  Form:      robust 43%, plain 42%                    (doesn't matter)
+  Stabilizer: tbptt 44% (3/50 collapsed), decay 41% (9/50 collapsed)
+
+Interaction: matching / sinkhorn / laplacian average 68-69% with "final"
+weighting but 15-35% with any weighting that scores earlier frames. They fix
+the drone-to-slot assignment from the last frame and apply it to every scored
+frame, which rewards a bang-bang controller. Energy and chamfer are far less
+sensitive.
+
+Best run: energy + plain + discounted weighting + truncated BPTT
+  slots filled 74% train / 81% held-out (77% average)
+  formed 68% of scenes, median 44 steps to form
+  small swarms (N <= 24): 94% filled
+  large swarms (N >= 64): 56% filled
+  0.5 close pairs per scene, max gradient norm 4.9 (healthy)
+
+Main takeaways so far
+  - Energy distance is the most reliable loss; the loss and the time weighting
+    matter most; loss form and stabilizer matter little.
+  - Held-out shapes score about as well as (even slightly better than)
+    training shapes: generalization works.
+  - The big weakness is swarm size: 94% at 8-24 drones vs 56% at 64-96.
+  - One seed per config, so differences of a few points between top runs
+    are not yet reliable.
+
+==============================================================================
+3. CURRENT DOUBTS
+==============================================================================
+
+A. Swarm size: what is a sensible range?
+  I looked at the literature:
+  - Learned swarm policies are usually TRAINED with 3-10 agents, sometimes
+    tested on larger swarms afterwards (e.g. trained on 8 and fine-tuned up to
+    128; trained on 3 and run zero-shot on 250), and accuracy usually drops
+    as the swarm grows. The closest work to mine (differentiable physics,
+    Zhang et al. 2024) uses 6 drones.
+  - Non-learned shape formation goes bigger: 50 robots (mean-shift shape
+    assembly, Nature Communications 2023), 1,024 Kilobots (Science 2014).
+  - Commercial drone light shows use 10,000+ drones, but they are entirely
+    centralized: a computer assigns each drone a slot (Hungarian-style) and
+    precomputes collision-free trajectories. Nothing is learned.
+  So I train on 8-96 drones, which is large for a learned policy, and my
+  policy is weak on 64-96. Should I train on a smaller range and present
+  large swarms as a "train small, test big" scaling experiment? Or keep 8-96?
+
+B. How to compare to baselines fairly
+  The plan is one evaluation harness: every method is a controller
+  (positions, velocities, goal slots, collision distance) -> accelerations,
+  run in the same simulator, same physics limits, same benchmark scenes, same
+  metrics, results split by swarm size (small 8-24 / medium 32-48 /
+  large 64-96, maybe test-only 128-192 for scaling).
+    - Hungarian + PD: centralized, sees everything; the ceiling and "how
+      light shows do it". Probably near 100% filled, maybe with collisions.
+    - Potential field: hand-designed decentralized rules; the floor.
+    - PPO: same network and inputs trained with RL; tests "faster/better
+      than RL". The riskiest item to implement in the remaining time.
+  Doubts: Is comparing a decentralized policy against a centralized planner
+  that will obviously win on accuracy a meaningful comparison? What should
+  the claim be: "close to centralized without communication", "more robust
+  when drones fail", "faster than RL to train"? Is PPO worth the time?
+
+C. Focus
+  I have spent a lot of time on loss functions, stabilizers and the grid
+  study. These produced real findings, but the original story (decentralized
+  vs baselines, scaling, self-healing, demo) has barely started, and there
+  are two competing visions of the final result (geometric shapes + baselines
+  vs text/light-show formation + failure recovery + demo). It feels unfocused.
+
+==============================================================================
+4. WHAT I NEED FROM YOU
+==============================================================================
+
+Please help me reframe and focus this project for the remaining 3.5 weeks.
+Specifically:
+
+  1. Propose ONE clear research question / main claim that fits what I have
+     already built and measured (the loss/stabilizer grid study could itself
+     be a contribution), and say what should be dropped.
+  2. Tell me what the swarm-size setup should be (training range, test
+     range, small vs large split) and how to justify it against the
+     literature.
+  3. Define the baseline comparison that actually supports that claim: which
+     baselines, which metrics, which table(s) and figure(s) the final paper
+     needs, and whether PPO is necessary.
+  4. Give me a concrete week-by-week plan to December 17 with a clear
+     "done when" for each step, including a fallback if something fails.
+  5. Point out anything in my current results or methods that a reviewer
+     would criticize (e.g. one seed per config, metric choices).
+
+Ask me clarifying questions first if anything above is ambiguous.
