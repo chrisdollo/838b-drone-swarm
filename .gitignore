@@ -39,3 +39,11 @@ node_modules/
 .env
 .idea/
 .DS_Store
+
+# Colab code bundle (rebuilt on demand) and its unzipped copy
+colab_code.zip
+colab_code/
+
+
+
+# archive/

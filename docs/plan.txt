@@ -1,5 +1,5 @@
 DRONE SWARM SHAPE FORMATION VIA DIFFERENTIABLE PROGRAMMING
-CMSC 838B - Project Plan (restart)
+CMSC 838B - Project Plan (N = 16 focus, 2026-12-03)
 =============================================================
 
 1. MOTIVATION
@@ -38,104 +38,110 @@ Project framing:
 
 2. PROBLEM STATEMENT
 --------------------
-N drones (6 to 24) move in 2D. A target shape is given as N goal points.
-Every drone runs the same small neural network (shared MLP) that maps local
-observations to its own acceleration. The policy is trained by backpropagating
-a loss through the differentiable simulator over the whole flight. The swarm
-must form shapes it has never seen during training.
+N = 16 drones move in 2D (refocused 2026-12-03: every earlier attempt at one
+policy for N = 6-24 is in archive/attempt2_dec2026/). A target is given as 16
+goal points on a shape or a character. Every drone runs the same small neural
+network (shared MLP) that maps what it senses to its own acceleration. The
+policy is trained by backpropagating a loss through the differentiable
+simulator over the whole flight. The swarm must form shapes and characters it
+has never seen during training.
 
 3. DESIGN CHOICES
 -----------------
 Simulator
   - 2D point-mass dynamics (position, velocity, acceleration), PyTorch.
   - Plain Newtonian physics: no drag, no control lag.
-  - Semi-implicit Euler (v += a*dt, then p += v*dt), acceleration magnitude
-    capped at 2 m/s^2 in the simulator.
+  - Semi-implicit Euler (v += a*dt, then p += v*dt), dt = 0.05 s, 100 steps
+    (5 s), acceleration magnitude capped at 2 m/s^2.
 
 Policy
-  - One small MLP shared by all drones (decentralized execution, no communication).
-  - Input:
+  - One small MLP shared by all drones (decentralized execution, no
+    communication): 2 hidden layers of 64, SiLU.
+  - Input (raw units, 82 numbers):
       * own velocity
-      * relative positions + velocities of up to 6 nearest neighbors within a
-        sensing radius (zero-padded if fewer)
-      * relative positions of the 6 nearest goal points
-  - Output: acceleration (magnitude capped).
+      * relative positions + velocities of the 8 nearest drones
+      * relative positions of all 16 goal points (nearest first), each with a
+        "taken" flag: 1 if another drone is within 0.2 m of it
+  - Output: acceleration, per-axis cap a = a_max * tanh(r).
+  - Why: at N = 12, seeing only 6 drones and 6 goals capped coverage at ~67%,
+    while seeing everything reached 94.5% (archived Phase 2, runs 14 and 19).
 
 Goal assignment
   - No fixed drone-to-goal assignment; the swarm decides who goes where.
 
-Loss (accumulated over the whole flight)
-  - Shape term: Chamfer or energy distance between drones and goal points.
-  - Collision penalty between drones.
-  - Smoothness penalties on acceleration and jerk.
+Loss (accumulated over the whole flight, uniform weight per step)
+  - Shape term: squared distance from each drone to its goal under a
+    one-to-one Hungarian matching, recomputed every step and used only in the
+    loss (the policy is never told its goal).
+  - Collision penalty between drones (d_min 0.15 m), weight 10.
+  - Smoothness penalties on acceleration (0.01) and jerk (0.001); stop term (1).
 
-Training stability
-  - Temporal gradient decay: the gradient of s_{t+1} w.r.t. s_t is scaled by
-    exp(-alpha * dt) during backpropagation, limiting gradient accumulation
-    from distant future steps (addresses previous exploding-gradient issue).
+Training
+  - Temporal gradient decay alpha = 0.92 /s (Back to Newton's Laws), no
+    clipping, no truncated BPTT.
+  - Adam, learning rate 3e-3 -> 3e-4 cosine, batch 32 scenes, 40,000
+    iterations, CPU; validation every 100 iterations, best checkpoint kept.
 
-Train / test split
-  - Train: geometric shapes, N sampled from 6 to 24.
-  - Test: unseen shapes from a specific font (letters / numbers).
+Train / validation / test split (all seeded)
+  - Shapes, random size, rotation and offset. Train: circle, ellipse, square,
+    rectangle, triangle, pentagon, convex polygon, spiral, polyline.
+    Test only: heart, star, hexagon.
+  - Characters (Hershey single-stroke font), random size, rotation and offset
+    in training. Of the 33 drawable with 16 points (B, R, 9 are too detailed),
+    a fixed seed holds out ~25% of the letters and digits: test only A G I J L
+    P 1 2; train C D E F H K M N O Q S T U V W X Y Z 0 3 4 5 6 7 8.
+  - Training batches: half a random training shape family, half random
+    training characters; fresh scenes every iteration.
+  - Validation: 200 fixed scenes, half training shapes, half training
+    characters (new draws). Test: the held-out characters (upright, centred,
+    5 start layouts each) and 25 scenes of each held-out shape.
 
-Success criterion
-  - >= 95% goal coverage on training shapes for N = 6 to 24.
+Success criterion (carried over from the original plan)
+  - >= 95% goal coverage on the validation set at N = 16; test results
+    (held-out characters and shapes) recorded.
 
 Metrics (logged in every phase)
-  - Goal coverage (%)
+  - Goal coverage (%): one-to-one matched drone within 0.1 m
   - Mean final error
-  - Collision count
-  - Time to form the shape
+  - Collision count (drone pairs closer than 0.15 m, per step)
+  - Share of scenes formed, time to form the shape
 
 Baselines
-  - Hungarian assignment + PD controller (classical).
-  - Reynolds-style rules + goal attraction (hand-designed).
-  - (Optional) PPO with the same policy network (RL).
+  - Hungarian assignment + PD controller (classical, centralized).
+  - Reynolds-style rules + goal attraction (hand-designed, decentralized).
 
 Demo
   - Runs directly in the web browser.
   - Simulator and MLP forward pass reimplemented in JavaScript; trained
     weights exported to JSON.
-  - User picks a preset shape or draws one; the shape is resampled into N
+  - User picks a preset shape or draws one; the shape is resampled into 16
     evenly spaced goal points and the drones align to it.
 
 4. PHASES
 ---------
-Phase 1 - Differentiable simulator
+Phase 1 - Differentiable simulator (done)
   - 2D point-mass drones, every step differentiable (PyTorch).
-  - Plain physics (no drag, no lag), acceleration cap.
   Done when: hand-set accelerations move drones correctly and gradients flow
   through a full rollout.
 
-Phase 2 - Shared decentralized policy
-  - Shared MLP with the observation/output design above.
-  Done when: forward pass runs for any N from 6 to 24.
+Phase 2 - Shared decentralized policy at N = 16
+  - Dataset: shapes + characters, seeded train / validation / test split.
+  - Shared MLP (82 inputs above), full-flight loss, decay 0.92 /s.
+  - Train 40,000 iterations on CPU.
+  Done when: >= 95% validation coverage at N = 16, and test results recorded.
 
-Phase 3 - Loss + stable training
-  - Full-flight loss: shape term + collision penalty + smoothness.
-  - Temporal gradient decay through the rollout.
-  Done when: training is stable (no exploding gradients) at 6, 12 and 24 drones.
-
-Phase 4 - Train + generalize
-  - Train on geometric shapes with N sampled from 6 to 24.
-  - Test on unseen font shapes.
-  Done when: >= 95% coverage on training shapes for all N, and test-font
-  results are recorded.
-
-Phase 5 - Baselines
-  - Hungarian + PD; Reynolds-style rules; (optional) PPO.
+Phase 3 - Baselines
+  - Hungarian + PD; Reynolds-style rules + goal attraction; same N = 16 sets
+    and metrics as the policy.
   Done when: one metrics table compares all methods.
 
-Phase 6 - Robustness
-  - Remove drones mid-flight, add sensor noise, vary N.
-  Done when: coverage results are recorded for each test.
+Phase 4 - (to be decided)
 
-Phase 7 - Web demo
+Phase 5 - Web demo
   - JS simulator + JS MLP forward pass, weights loaded from JSON.
-  - Preset shapes or user-drawn shape -> resampled into N goal points.
   Done when: it runs live in the browser.
 
-Phase 8 - Report + presentation
+Phase 6 - Report + presentation
   - Write-up, figures, GIFs.
 
 5. REFERENCES

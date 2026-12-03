@@ -1,0 +1,30 @@
+{
+ "runs": "phase2_n12_k4_50k",
+ "n": 12,
+ "k_neighbors": 4,
+ "best_it": 49600,
+ "val": {
+  "coverage": 0.4825,
+  "final_error": 0.1326017677783966,
+  "collisions": 8.165,
+  "formed": 0.085,
+  "time_to_form": 4.3
+ },
+ "test_glyphs": {
+  "coverage": 0.3755208333333333,
+  "final_error": 0.15239866077899933,
+  "collisions": 17.89375,
+  "formed": 0.03125,
+  "time_to_form": 4.5
+ },
+ "gifs": [
+  "family_circle.gif",
+  "family_square.gif",
+  "family_convex_polygon.gif",
+  "glyph_best_0.gif",
+  "glyph_best_D.gif",
+  "glyph_best_S.gif",
+  "glyph_worst_2.gif",
+  "glyph_worst_M.gif"
+ ]
+}

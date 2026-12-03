@@ -1,12 +1,21 @@
 """Phase 1 checks: gradients flow correctly through a rollout."""
 
+import pytest
 import torch
 
 from swarm.config import load_config
 from swarm.sim import initial_state, open_loop, rollout
 
-torch.set_default_dtype(torch.float64)
 SIM = load_config().sim
+
+
+@pytest.fixture(autouse=True)
+def float64():
+    """Exact gradient checks need float64; restore the default afterwards for other test files."""
+    old = torch.get_default_dtype()
+    torch.set_default_dtype(torch.float64)
+    yield
+    torch.set_default_dtype(old)
 
 
 def test_gradient_matches_closed_form():
@@ -42,3 +51,16 @@ def test_gradient_reaches_first_step_of_full_rollout():
     g = cmds.grad.norm(dim=-1)                 # [B, T, N]
     assert torch.isfinite(cmds.grad).all()
     assert (g[:, 0] > 0).all() and (g[:, -1] > 0).all()
+
+
+def test_tbptt_cuts_gradient_but_not_values():
+    from swarm.sim import State, rollout, open_loop
+    from swarm.config import load_config
+    sim = load_config().sim
+    u = torch.randn(1, 10, 3, 2, requires_grad=True)
+    s0 = State(torch.zeros(1, 3, 2), torch.zeros(1, 3, 2))
+    full = rollout(s0, open_loop(u), sim, steps=10)
+    cut = rollout(s0, open_loop(u), sim, steps=10, tbptt=4)
+    torch.testing.assert_close(full.pos, cut.pos)
+    (g,) = torch.autograd.grad(cut.pos[:, -1].sum(), u)
+    assert g[:, :8].abs().sum() == 0 and g[:, 8:].abs().sum() > 0   # only steps after the last cut (t=8) get gradient

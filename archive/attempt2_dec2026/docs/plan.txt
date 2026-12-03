@@ -1,0 +1,162 @@
+DRONE SWARM SHAPE FORMATION VIA DIFFERENTIABLE PROGRAMMING
+CMSC 838B - Project Plan (restart)
+=============================================================
+
+1. MOTIVATION
+-------------
+Drone swarm formation control has traditionally relied on two approaches:
+  - Hand-designed rules (e.g. Reynolds flocking, classical formation control):
+    simple and interpretable, but brittle and hard to tune for new tasks.
+  - Reinforcement learning (e.g. Batra et al., CoRL 2021): flexible, but
+    sample-inefficient, slow to train, and dependent on noisy gradient estimates.
+
+Differentiable simulation offers a third option: if every step of the physics
+simulation is differentiable, the policy can be trained by backpropagating the
+task loss directly through the whole flight. This gives exact, low-variance
+gradients and much faster training.
+
+Recent work shows this works for drones:
+  - Zhang et al., "Back to Newton's Laws: Learning Vision-based Agile Flight via
+    Differentiable Physics" (Nature Machine Intelligence, 2025)
+    https://arxiv.org/abs/2407.10648
+    -> point-mass dynamics, acceleration outputs, temporal gradient decay,
+       decentralized multi-drone navigation.
+  - Mednikov & Gal, "Calibrate Once, Fly Any Team" (2026)
+    https://arxiv.org/abs/2609.17265
+    -> shared decentralized policy trained in a differentiable point-mass sim.
+
+Gap: existing differentiable-physics drone work focuses on navigation and
+obstacle avoidance. Other drones are treated as obstacles, not teammates.
+Decentralized SHAPE FORMATION with no fixed drone-to-goal assignment, where the
+swarm must cooperate to decide who goes where, has not been addressed with
+differentiable simulation.
+
+Project framing:
+  We extend the "Back to Newton's Laws" recipe (point-mass differentiable
+  simulation, temporal gradient decay) from swarm navigation to decentralized
+  swarm shape formation.
+
+2. PROBLEM STATEMENT
+--------------------
+N drones (6 to 24) move in 2D. A target shape is given as N goal points.
+Every drone runs the same small neural network (shared MLP) that maps local
+observations to its own acceleration. The policy is trained by backpropagating
+a loss through the differentiable simulator over the whole flight. The swarm
+must form shapes it has never seen during training.
+
+3. DESIGN CHOICES
+-----------------
+Simulator
+  - 2D point-mass dynamics (position, velocity, acceleration), PyTorch.
+  - Plain Newtonian physics: no drag, no control lag.
+  - Semi-implicit Euler (v += a*dt, then p += v*dt), acceleration magnitude
+    capped at 2 m/s^2 in the simulator.
+
+Policy
+  - One small MLP shared by all drones (decentralized execution, no communication):
+    2 hidden layers of 64, SiLU.
+  - Input (raw units, no scaling):
+      * own velocity
+      * relative positions + velocities of the 6 nearest neighbors, no sensing
+        radius limit (zero-padded if fewer, i.e. one empty slot at N = 6)
+      * relative positions of the 6 nearest goal points
+      * for each of those goals, a "taken" flag: 1 if another drone is within
+        0.2 m of it, else 0
+  - Output: acceleration, per-axis cap a = a_max * tanh(r).
+
+Goal assignment
+  - No fixed drone-to-goal assignment; the swarm decides who goes where.
+
+Loss (accumulated over the whole flight)
+  - Shape term: squared distance from each drone to its goal under a
+    one-to-one Hungarian matching, recomputed every step and used only in the
+    loss (the policy is never told its goal), weighted uniformly over all steps.
+    (Revised in Phase 2: energy distance, the Phase 1 choice, left drones
+    between goals.)
+  - Collision penalty between drones (d_min 0.15 m).
+  - Smoothness penalties on acceleration and jerk; a stop term.
+
+Training stability
+  - Temporal gradient decay alpha = 0.92 /s (Back to Newton's Laws), no
+    clipping, no truncated BPTT. (alpha = 2 /s with the energy loss was worse
+    than no decay; with the Hungarian loss 0.92 /s is used.)
+
+Train / test split
+  - Train: geometric shapes (circle, ellipse, square, rectangle, triangle,
+    pentagon, hexagon, random convex polygon), N sampled from 6 to 24.
+  - Test: unseen shapes from a specific font (letters / numbers).
+
+Success criterion
+  - >= 95% goal coverage on training shapes for N = 6 to 24.
+
+Metrics (logged in every phase)
+  - Goal coverage (%)
+  - Mean final error
+  - Collision count
+  - Time to form the shape
+
+Baselines
+  - Hungarian assignment + PD controller (classical).
+  - Reynolds-style rules + goal attraction (hand-designed).
+  - (Optional) PPO with the same policy network (RL).
+
+Demo
+  - Runs directly in the web browser.
+  - Simulator and MLP forward pass reimplemented in JavaScript; trained
+    weights exported to JSON.
+  - User picks a preset shape or draws one; the shape is resampled into N
+    evenly spaced goal points and the drones align to it.
+
+4. PHASES
+---------
+Phase 1 - Differentiable simulator
+  - 2D point-mass drones, every step differentiable (PyTorch).
+  - Plain physics (no drag, no lag), acceleration cap.
+  Done when: hand-set accelerations move drones correctly and gradients flow
+  through a full rollout.
+
+Phase 2 - Shared decentralized policy: build, train, generalize
+  (merges the former Phases 2-4)
+  - Dataset generation, train / validation / test split.
+  - Shared MLP with the observation/output design above.
+  - Full-flight loss: shape term + collision penalty + smoothness.
+  - Backpropagation through the rollout with temporal gradient decay 0.92 /s.
+  - Train on geometric shapes; test on unseen font shapes.
+  - Status 2026-12-03: solved at N = 6 (trained at N = 6 only). N = 12-24 open:
+    single-N policies don't transfer across N; partial view limits N >= 12;
+    mixed-N training (6-24) and an attention policy are being tested.
+    Full run list: docs/phase2.md, "All training runs".
+  Done when: >= 95% coverage on training shapes for all N, and test-font
+  results are recorded.
+
+Phase 3 - Baselines
+  - Hungarian + PD; Reynolds-style rules; (optional) PPO.
+  Done when: one metrics table compares all methods.
+
+Phase 4 - Generalization (swarm size and shape)
+  - Fly the trained policy, without retraining, on bigger swarms (N = 12, 16,
+    20, 24) and on shapes it never saw: new draws of the training families,
+    font glyphs, and new families (star, heart, spiral, open polyline).
+  - (Drone removal and sensor noise dropped from the plan, 2026-12-02.)
+  Done when: coverage results are recorded for every set and N.
+
+Phase 5 - Web demo
+  - JS simulator + JS MLP forward pass, weights loaded from JSON.
+  - Preset shapes or user-drawn shape -> resampled into N goal points.
+  Done when: it runs live in the browser.
+
+Phase 6 - Report + presentation
+  - Write-up, figures, GIFs.
+
+5. REFERENCES
+-------------
+- Zhang et al., Back to Newton's Laws (2024 / Nature MI 2025):
+  https://arxiv.org/abs/2407.10648
+- Mednikov & Gal, Calibrate Once, Fly Any Team (2026):
+  https://arxiv.org/abs/2609.17265
+- Batra et al., Decentralized Control of Quadrotor Swarms with End-to-end
+  Deep RL (CoRL 2021): https://arxiv.org/abs/2109.07735
+- Reynolds, Flocks, Herds, and Schools (1987):
+  https://www.red3d.com/cwr/papers/1987/boids.html
+- Crazyflow, differentiable drone simulator in JAX (2026):
+  https://arxiv.org/abs/2606.01478

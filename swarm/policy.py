@@ -1,0 +1,55 @@
+"""Shared decentralized policy (Phase 2): one MLP, copied onto every drone."""
+
+import torch
+from torch import nn
+
+from swarm.observations import observe
+
+OBS_DIM = 44
+
+
+def obs_dim(pcfg) -> int:
+    """Observation size for a policy config: own velocity 2 + 4 per neighbour + (2 + taken flag) per goal."""
+    return 2 + 4 * pcfg.k_neighbors + 3 * pcfg.k_goals
+
+
+class Policy(nn.Module):
+    """obs -> [64, 64] -> 2, SiLU; each output axis squashed to (-a_max, a_max): a = a_max * tanh(r)."""
+
+    def __init__(self, hidden=(64, 64), a_max: float = 2.0, obs_dim: int = OBS_DIM):
+        super().__init__()
+        layers, d = [], obs_dim
+        for h in hidden:
+            layers += [nn.Linear(d, h), nn.SiLU()]
+            d = h
+        layers.append(nn.Linear(d, 2))
+        self.net = nn.Sequential(*layers)
+        self.a_max = a_max
+
+    def forward(self, obs: torch.Tensor) -> torch.Tensor:
+        return self.a_max * torch.tanh(self.net(obs))
+
+
+def make_policy(pcfg, a_max: float) -> Policy:
+    """The MLP a policy config describes (its input size follows from k_neighbors and k_goals)."""
+    return Policy(pcfg.hidden, a_max, obs_dim(pcfg))
+
+
+def load_policy(run_dir, cfg) -> Policy:
+    """Best checkpoint in run_dir (a seed folder, e.g. runs/phase2/seed0). The policy carries the observation
+    config it was trained with as `.pcfg` (saved in the checkpoint)."""
+    from pathlib import Path
+    from types import SimpleNamespace
+    ck = torch.load(Path(run_dir) / "best.pt", map_location="cpu", weights_only=False)
+    pcfg = SimpleNamespace(**ck["policy"]) if "policy" in ck else cfg.policy
+    p = make_policy(pcfg, cfg.sim.a_max)
+    p.load_state_dict(ck["state_dict"]); p.eval()
+    p.pcfg = pcfg
+    return p
+
+
+def controller(policy: Policy, goals: torch.Tensor, pcfg):
+    """Plug the policy into sim.rollout: every drone observes locally and acts with the same weights."""
+    def act(state, t):
+        return policy(observe(state.pos, state.vel, goals, pcfg.k_neighbors, pcfg.k_goals, pcfg.taken_radius))
+    return act

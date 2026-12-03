@@ -10,15 +10,15 @@ Every drone in a 2D swarm runs the same small neural network on what it senses l
 
 | | |
 | --- | --- |
-| Swarm size | N = 6 to 24 drones, 2D |
-| Simulator | Point-mass dynamics in PyTorch, with drag and a small control lag |
-| Policy | One shared MLP. Inputs: own velocity, relative positions and velocities of up to 6 nearest neighbours within a sensing radius, relative positions of the 6 nearest goal points. Output: capped acceleration |
-| Loss | Chamfer or energy distance (drones vs. goal points) + collision penalty + acceleration/jerk smoothness, summed over the whole flight |
-| Stability | Temporal gradient decay through the rollout |
-| Train / test | Train on geometric shapes; test on unseen font glyphs (letters, digits) |
-| Target | ≥ 95% goal coverage on training shapes for every N from 6 to 24 |
+| Swarm size | N = 16 drones, 2D (refocused 2026-12-03; earlier N = 6–24 attempts are archived) |
+| Simulator | Point-mass dynamics in PyTorch, plain Newtonian physics (no drag, no lag), acceleration capped at 2 m/s² |
+| Policy | One shared MLP (2 × 64, SiLU). Inputs: own velocity, relative positions and velocities of the 8 nearest drones, relative positions of all 16 goal points with a "taken" flag each. Output: acceleration, tanh-capped per axis |
+| Loss | Squared distance to a one-to-one matched goal (Hungarian, recomputed every step, used only in the loss) + collision penalty + acceleration/jerk smoothness + stop term, over the whole flight |
+| Stability | Backpropagation through the 100-step flight with temporal gradient decay α = 0.92 /s (Back to Newton's Laws), no clipping |
+| Train / test | Train on 9 shape families and 25 characters (random size, rotation, offset); test on held-out characters (A G I J L P 1 2) and shapes (heart, star, hexagon), all seeded |
+| Target | ≥ 95% goal coverage on the N = 16 validation set |
 | Metrics | Goal coverage, mean final error, collision count, time to form |
-| Baselines | Hungarian assignment + PD; Reynolds-style rules + goal attraction; PPO (optional) |
+| Baselines | Hungarian assignment + PD; Reynolds-style rules + goal attraction |
 | Demo | Browser demo: simulator and MLP in JavaScript, weights from JSON, preset or hand-drawn shapes |
 
 The full plan is in [docs/plan.txt](docs/plan.txt).
@@ -28,13 +28,11 @@ The full plan is in [docs/plan.txt](docs/plan.txt).
 | Phase | Focus | Done when | Status |
 | --- | --- | --- | --- |
 | 1 | Differentiable simulator | Hand-set accelerations move drones correctly; gradients flow through a full rollout | ✅ Done, see [docs/phase1.md](docs/phase1.md) |
-| 2 | Shared decentralized policy | Forward pass runs for any N from 6 to 24 | |
-| 3 | Loss + stable training | No exploding gradients at N = 6, 12, 24 | |
-| 4 | Train + generalize | ≥ 95% coverage on training shapes; unseen-font results recorded | |
-| 5 | Baselines | One metrics table compares all methods | |
-| 6 | Robustness | Coverage recorded for drone removal, sensor noise, varying N | |
-| 7 | Web demo | Runs live in the browser | |
-| 8 | Report + presentation | Write-up, figures, GIFs | |
+| 2 | Shared decentralized policy at N = 16 | ≥ 95% validation coverage at N = 16; test results recorded | Training, see [docs/phase2.md](docs/phase2.md) |
+| 3 | Baselines | One metrics table compares all methods | |
+| 4 | To be decided | | |
+| 5 | Web demo | Runs live in the browser | |
+| 6 | Report + presentation | Write-up, figures, GIFs | |
 
 ## Setup
 
@@ -51,12 +49,14 @@ Each phase has a notebook in `notebooks/` that runs end to end (open it in VS Co
 
 | Path | Contents |
 | --- | --- |
-| `swarm/` | Core package: simulator, policy, losses, training |
-| `configs/` | Experiment settings |
+| `swarm/` | Core package: simulator (`sim`), shapes and datasets, observations, policy, losses, training (`train`, with `--resume`), metrics, baselines, per-run figures (`run_report`) |
+| `configs/` | Experiment settings (`default.yaml`) |
 | `notebooks/` | One runnable notebook per phase |
 | `tests/` | pytest checks |
+| `data/` | Fixed validation and test sets, built once so every run is scored on the same scenes |
+| `runs/` | Checkpoints and logs (not in git) |
 | `docs/` | Plan, one `phase<N>.md` per phase, figures in `docs/figures/` |
-| `archive/` | The previous attempt (8–96 drones, loss/stabilizer grid study), kept for reference. Its code imports `swarm`, so it does not run as-is from inside `archive/`. |
+| `archive/` | Earlier attempts, kept for reference: the first (8–96 drones, loss/stabilizer grid) at the top level, the second (N = 6–24, Dec 1–3) in `archive/attempt2_dec2026/` with its own README. Archived code imports `swarm`, so it does not run as-is from inside `archive/`. |
 
 ## References
 

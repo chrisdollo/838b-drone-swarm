@@ -5,3 +5,63 @@ sim:
   dt: 0.05       # s, integration step
   steps: 100     # rollout length (5 s)
   a_max: 2.0     # m/s^2, hard cap on the commanded acceleration magnitude
+
+# ---------------- Phase 2 (N = 16 only, decided 2026-12-03) ----------------
+
+data:
+  n_min: 16                     # every batch has N = 16
+  n_max: 16
+  # shapes: random size, rotation and offset; heart, star, hexagon are test-only
+  shape_train: [circle, ellipse, square, rectangle, triangle, pentagon, convex_polygon, spiral, polyline]
+  shape_test: [heart, star, hexagon]
+  # characters (Hershey single-stroke font): those drawable at N are split once, seeded,
+  # ~25% of the letters and of the digits test-only (see dataset.char_split)
+  chars: "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
+  font: futural                 # Hershey Roman Simplex
+  char_split_seed: 3000
+  char_test_frac: 0.25
+  char_frac: 0.5                # share of training batches that are characters (the rest: shapes)
+  size_range: [1.0, 2.0]        # m, radius / circumradius / half-width / glyph half-height
+  center_jitter: 0.5            # m, shape centre uniform in [-0.5, 0.5]^2
+  start_box: 2.0                # m, starts uniform in [-2, 2]^2 (4 x 4 m box)
+  corner_angle_deg: 45          # a vertex turning more than this is a corner (gets a point first)
+  val_seed: 1000
+  val_ns: [16]
+  val_per_n: 200                # half training shapes, half training characters (new draws)
+  test_seed: 2000
+  test_ns: [16]
+  test_size: 1.5                # m, held-out characters: upright, centred, this half-height
+  test_per_char: 5              # start layouts per held-out character
+  test_per_shape: 25            # scenes per held-out shape family (random size, rotation, offset)
+
+policy:
+  k_neighbors: 8                # nearest drones seen (decided 2026-12-03)
+  k_goals: 16                   # nearest goals seen: all of them at N = 16
+  hidden: [64, 64]              # SiLU
+  taken_radius: 0.2             # m, a goal is "taken" if another drone is this close
+
+loss:
+  shape: hungarian              # hungarian (re-matched every step; |p - g|^2) | assigned (matched once at start: 16.1%) | energy (18.4%)
+  time_weighting: uniform       # uniform | final
+  d_min: 0.15                   # m, collision distance
+  w_collision: 10.0
+  w_acc: 0.01
+  w_jerk: 0.001
+  w_stop: 1.0
+
+train:
+  iters: 40000                  # (decided 2026-12-03) cosine lr over the full run
+  batch: 32
+  lr: 3.0e-3
+  lr_min: 3.0e-4
+  decay_alpha: 0.92             # 1/s, temporal gradient decay (Back to Newton's Laws value; exp(-0.92*0.05)=0.955 per step)
+  tbptt: 0                      # truncated BPTT: cut the gradient every K steps (0 = full BPTT)
+  grad_clip: 0.0                # max gradient norm (0 = off)
+  val_every: 100
+  device: cpu                   # tiny network: CPU much faster than MPS here (measured)
+  patience: 0                   # early stopping: stop after this many iterations without a gain of min_delta (0 = off)
+  min_delta: 0.005              # 0.5 points of validation coverage
+
+metrics:
+  cover_radius: 0.1             # m, goal covered if its one-to-one matched drone is this close
+  form_threshold: 0.95          # time to form: first step from which coverage stays >= 95%

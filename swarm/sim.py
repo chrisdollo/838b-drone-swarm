@@ -55,12 +55,29 @@ def step(state: State, u: torch.Tensor, sim) -> tuple[State, torch.Tensor]:
     return State(pos, vel), acc
 
 
-def rollout(state0: State, controller: Controller, sim, steps: int | None = None) -> Trajectory:
-    """Run `steps` (default sim.steps) steps, asking the controller for a command each step."""
+def decay_gradient(x: torch.Tensor, factor: float) -> torch.Tensor:
+    """Same value as x, but the gradient flowing back through it is multiplied by `factor`."""
+    return factor * x + (1 - factor) * x.detach()
+
+
+def rollout(state0: State, controller: Controller, sim, steps: int | None = None,
+            grad_decay: float = 1.0, tbptt: int = 0) -> Trajectory:
+    """Run `steps` (default sim.steps) steps, asking the controller for a command each step.
+
+    grad_decay < 1: temporal gradient decay (Back to Newton's Laws). Before every step the
+    gradient of s_{t+1} w.r.t. s_t is scaled by grad_decay (= exp(-alpha * dt)), so a loss
+    k steps later reaches an earlier action with weight grad_decay^k. Forward values are unchanged.
+    tbptt = K > 0: truncated backprop, the state is detached every K steps (no gradient flows
+    further back than K steps). Forward values are unchanged.
+    """
     steps = sim.steps if steps is None else steps
     state = state0
     pos, vel, acc = [state.pos], [state.vel], []
     for t in range(steps):
+        if tbptt and t > 0 and t % tbptt == 0:
+            state = State(state.pos.detach(), state.vel.detach())
+        if grad_decay < 1.0 and t > 0:
+            state = State(decay_gradient(state.pos, grad_decay), decay_gradient(state.vel, grad_decay))
         state, a = step(state, controller(state, t), sim)
         pos.append(state.pos)
         vel.append(state.vel)
