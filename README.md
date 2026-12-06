@@ -1,67 +1,53 @@
-# Decentralized Swarm Shape Formation via Differentiable Simulation
+# Live demo
 
-CMSC 838B (Differentiable Programming) final project, UMD.
+The trained policy flies 16 drones live in the browser. The simulator and the network run in JavaScript, and each drone is drawn as a 3D quadrotor (three.js) that tilts toward its acceleration and spins its propellers. You can pick shapes and characters, spell words, draw your own shape, and knock out drones.
 
-Every drone in a 2D swarm runs the same small neural network on what it senses locally and outputs its own acceleration. There is no central controller and no fixed drone-to-goal assignment, so the swarm has to work out who goes where. The policy is trained by backpropagating a formation loss through a differentiable point-mass simulator over the whole flight.
+```bash
+cd demo
+python3 -m http.server 8765        # any static file server works
+# open http://localhost:8765
+```
 
-**Framing:** we extend the recipe from *Back to Newton's Laws* (Zhang et al., 2024/2025), which uses point-mass differentiable simulation and temporal gradient decay, from swarm navigation to decentralized swarm **shape formation**.
+three.js loads from a CDN, so the first load needs internet access. There's no build step.
 
-## Design at a glance
+## Controls
 
 | | |
 | --- | --- |
-| Swarm size | N = 16 drones, 2D (refocused 2026-12-03; earlier N = 6–24 attempts are archived) |
-| Simulator | Point-mass dynamics in PyTorch, plain Newtonian physics (no drag, no lag), acceleration capped at 2 m/s² |
-| Policy | One shared MLP (2 × 64, SiLU). Inputs: own velocity, relative positions and velocities of the 8 nearest drones, relative positions of all 16 goal points with a "taken" flag each. Output: acceleration, tanh-capped per axis |
-| Loss | Squared distance to a one-to-one matched goal (Hungarian, recomputed every step, used only in the loss) + collision penalty + acceleration/jerk smoothness + stop term, over the whole flight |
-| Stability | Backpropagation through the 100-step flight with temporal gradient decay α = 0.92 /s (Back to Newton's Laws), no clipping |
-| Train / test | Train on 9 shape families and 25 characters (random size, rotation, offset); test on held-out characters (A G I J L P 1 2) and shapes (heart, star, hexagon), all seeded |
-| Target | ≥ 95% goal coverage on the N = 16 validation set |
-| Metrics | Goal coverage, mean final error, collision count, time to form |
-| Baselines | Hungarian assignment + PD; Reynolds-style rules + goal attraction |
-| Demo | Browser demo: simulator and MLP in JavaScript, weights from JSON, preset or hand-drawn shapes |
+| Shapes / Characters | Fly a preset. An orange dot marks shapes and characters not seen in training. |
+| Spell | Types a word one letter at a time. The next letter starts once the current one is formed, or after 9 s. |
+| Draw a shape | Switches to the top view; drag on the floor (several strokes are fine), then **Fly it** (or Enter). The drawing is simplified and scaled to the training size (half-size 1–2 m, centred within ±0.5 m). |
+| Knock out | Click a drone, or press **K** for a random one. It falls, and the rest keep flying. The 16 goals stay, so gaps remain. |
+| New swarm | 16 drones at new random starts (**R**). |
+| Speed, Tilt | Simulation speed (0.25–2×). Tilt 1× is the physical attitude, atan(\|a\| / g), at most 11.5° at 2 m/s²; the default 2× makes it easier to see. |
+| Keys | Space pause, D draw, K knock out, R new swarm, Esc cancel drawing. |
+| URL | `?shape=star`, `?char=A`, `?t=8` (start 8 s into the flight). |
 
-The full plan is in [docs/plan.txt](docs/plan.txt).
+## How it works
 
-## Phases
+- [src/core/sim.js](src/core/sim.js): the training simulator (point mass, dt 0.05 s, \|a\| ≤ 2 m/s², semi-implicit Euler). The rendering interpolates between sim steps.
+- [src/core/policy.js](src/core/policy.js): the observation (as `swarm/observations.py`, including the optional sensing radius) and the MLP forward pass.
+- [src/core/shapes.js](src/core/shapes.js): goal placement ported from `swarm/shapes.py` (corners first, then even, ≥ 0.15 m apart), plus the free-hand drawing pipeline.
+- [src/core/hungarian.js](src/core/hungarian.js): one-to-one matching, used only to score coverage (a goal is covered when its matched drone is within 0.1 m). The policy never sees it.
+- [src/drone.js](src/drone.js): the procedural quadrotor, drawn about 1.6× real Crazyflie size so it reads on screen.
+- [src/main.js](src/main.js): scene, UI, drawing, knock-outs.
 
-| Phase | Focus | Done when | Status |
-| --- | --- | --- | --- |
-| 1 | Differentiable simulator | Hand-set accelerations move drones correctly; gradients flow through a full rollout | ✅ Done, see [docs/phase1.md](docs/phase1.md) |
-| 2 | Shared decentralized policy at N = 16 | ≥ 95% validation coverage at N = 16; test results recorded | Training, see [docs/phase2.md](docs/phase2.md) |
-| 3 | Baselines | One metrics table compares all methods | |
-| 4 | To be decided | | |
-| 5 | Web demo | Runs live in the browser | |
-| 6 | Report + presentation | Write-up, figures, GIFs | |
-
-## Setup
-
-Requires Python 3.11 and [uv](https://docs.astral.sh/uv/).
+The core modules don't depend on three.js, so Node can test them against Python:
 
 ```bash
-uv sync          # create .venv and install dependencies
-uv run pytest    # run the tests
+uv run python scripts/export_demo.py    # writes demo/assets/*.json and demo/test/cases.json
+node demo/test/check.mjs                # observation, actions, goal points and matching vs Python
 ```
 
-Each phase has a notebook in `notebooks/` that runs end to end (open it in VS Code with the project's `.venv` kernel), and a tracking file `docs/phase<N>.md` with its motivation, setup and results.
+## Changing the policy
 
-## Repo layout
+```bash
+uv run python scripts/export_demo.py --run runs/10s/full_coll100/seed0
+```
 
-| Path | Contents |
-| --- | --- |
-| `swarm/` | Core package: simulator (`sim`), shapes and datasets, observations, policy, losses, training (`train`, with `--resume`), metrics, baselines, per-run figures (`run_report`) |
-| `configs/` | Experiment settings (`default.yaml`) |
-| `notebooks/` | One runnable notebook per phase |
-| `tests/` | pytest checks |
-| `data/` | Fixed validation and test sets, built once so every run is scored on the same scenes |
-| `runs/` | Checkpoints and logs (not in git) |
-| `docs/` | Plan, one `phase<N>.md` per phase, figures in `docs/figures/` |
-| `archive/` | Earlier attempts, kept for reference: the first (8–96 drones, loss/stabilizer grid) at the top level, the second (N = 6–24, Dec 1–3) in `archive/attempt2_dec2026/` with its own README. Archived code imports `swarm`, so it does not run as-is from inside `archive/`. |
+This exports that run's `best.pt` (any run folder works, including a sensing-radius policy). The panel shows which policy is loaded.
 
-## References
+## Known limits
 
-- Zhang et al., *Back to Newton's Laws: Learning Vision-based Agile Flight via Differentiable Physics*, Nature Machine Intelligence 2025. [arXiv:2407.10648](https://arxiv.org/abs/2407.10648)
-- Mednikov & Gal, *Calibrate Once, Fly Any Team*, 2026. [arXiv:2609.17265](https://arxiv.org/abs/2609.17265)
-- Batra et al., *Decentralized Control of Quadrotor Swarms with End-to-end Deep RL*, CoRL 2021. [arXiv:2109.07735](https://arxiv.org/abs/2109.07735)
-- Reynolds, *Flocks, Herds, and Schools*, 1987. [link](https://www.red3d.com/cwr/papers/1987/boids.html)
-- Crazyflow, differentiable drone simulator in JAX, 2026. [arXiv:2606.01478](https://arxiv.org/abs/2606.01478)
+- The policy was trained with exactly 16 drones and 16 goals. After a knock-out it sees fewer drones than it was trained with, and it copes poorly: in a Node test with 3 drones removed, the remaining 13 covered 27% of the circle's goals (at most 81% is possible).
+- Drawings with more corners than drones are simplified until they fit 16 points. If that fails, the demo says so.

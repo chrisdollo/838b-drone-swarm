@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Drone swarm: live shape formation</title>
+  <link rel="stylesheet" href="style.css">
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="app"></div>
+
+  <aside id="panel">
+    <header>
+      <h1>Drone swarm</h1>
+      <p class="sub">16 drones, one shared neural network, no assigned goals.</p>
+      <p class="policy" id="policy-label">loading policy…</p>
+    </header>
+
+    <section>
+      <h2>Shapes</h2>
+      <div class="buttons" id="shape-buttons"></div>
+    </section>
+
+    <section>
+      <h2>Characters</h2>
+      <div class="buttons chars" id="char-buttons"></div>
+      <form id="spell-form" class="row">
+        <input id="spell-input" type="text" maxlength="24" placeholder="Spell a word, e.g. UMD" autocomplete="off">
+        <button type="submit">Spell</button>
+      </form>
+      <p class="legend"><span class="dot"></span> not seen in training</p>
+    </section>
+
+    <section>
+      <h2>Draw</h2>
+      <div class="row">
+        <button id="draw-toggle" class="toggle">Draw a shape</button>
+        <button id="draw-fly" disabled>Fly it</button>
+        <button id="draw-clear" disabled>Clear</button>
+      </div>
+      <p class="hint" id="draw-hint">Drag on the floor; several strokes are fine. The drawing is scaled to the training size (1–2 m).</p>
+    </section>
+
+    <section>
+      <h2>Drones</h2>
+      <div class="row">
+        <button id="knock-random">Knock out a drone</button>
+        <button id="reset">New swarm</button>
+      </div>
+      <p class="hint">Or click any drone. Goals stay at 16, so knocked-out drones leave gaps.</p>
+    </section>
+
+    <section>
+      <h2>Simulation</h2>
+      <label class="slider">Speed <input id="speed" type="range" min="0.25" max="2" step="0.25" value="1"><span id="speed-val">1×</span></label>
+      <label class="slider">Tilt <input id="tilt" type="range" min="1" max="4" step="0.5" value="2"><span id="tilt-val">2×</span></label>
+      <div class="row">
+        <button id="pause">Pause</button>
+        <button id="view">Top view</button>
+      </div>
+      <p class="hint">Tilt 1× is the physical angle, atan(|a| / g) (up to 11.5° at 2 m/s²). Keys: space pause, D draw, K knock out, R new swarm.</p>
+    </section>
+  </aside>
+
+  <div id="hud">
+    <div><span class="k">Drones</span><span id="hud-drones">16 / 16</span></div>
+    <div><span class="k">Goals covered</span><span id="hud-cover">0 / 16</span></div>
+    <div><span class="k">Closest pair</span><span id="hud-closest">–</span></div>
+    <div><span class="k">Pairs &lt; 15 cm</span><span id="hud-close">0</span></div>
+    <div><span class="k">Time</span><span id="hud-time">0.0 s</span></div>
+    <div class="target" id="hud-target"></div>
+  </div>
+
+  <div id="toast"></div>
+  <script type="module" src="src/main.js"></script>
+</body>
+</html>
