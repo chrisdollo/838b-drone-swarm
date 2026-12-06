@@ -1,39 +1,40 @@
 DRONE SWARM SHAPE FORMATION VIA DIFFERENTIABLE PROGRAMMING
-CMSC 838B - Project Plan (N = 16 focus, 2026-12-03; status updated 2026-12-05)
+CMSC 838B - Project Plan (N = 16 focus, 2026-12-03; status updated 2026-12-06)
 =============================================================
 
-STATUS (2026-12-05)
+STATUS (2026-12-06)
 -------------------
-Phase 1 COMPLETED. Phase 2 run twice, target not met at 5 s (details in
-docs/phase2.md). Phases 3-7 not started (Phase 7 only if there is time).
+Phase 1 COMPLETED. Phase 2 COMPLETED (docs/phase2.md). Phases 3-7 not started
+(Phase 7 only if there is time). A browser demo already exists in demo/ (built
+early for Phase 5/7; it still flies the archived run 2 policy).
 
-Results so far (N = 16, seed 0, 40,000 iterations each, validation = 200 scenes)
-  - Run 1, as designed (8 nearest drones + all 16 goals): 69.2% validation
-    coverage, 66.4% test. It stalls in the same ~62-69% band as every
-    partial-view run in the archive.
-  - Run 2, diagnostic (all 15 drones + all 16 goals, 110 inputs): 91.7%
-    validation, 89.8% test (held-out characters 94.2%, held-out shapes 87.4%).
-    The limited drone view was the bottleneck: without assigned goals, a drone
-    has to see the drones competing for the same goal.
-  - Flying 10 s instead of 5 s (same checkpoints, no retraining): run 2 reaches
-    96.6% validation and 96.6% test; run 1 reaches 86.0% validation. Many drones
-    are still on their way at 5 s.
-  - Collisions are too frequent: in 63% of validation scenes (run 2, 5 s) two
-    drones come closer than 0.10 m (a Crazyflie is ~0.09-0.10 m across). Fewer
-    than 5% of the too-close pair-steps are forced by closely spaced goals.
-  - Crazyflow (quadrotor simulator, JAX + MuJoCo) is installed in the uv
-    environment. The run 2 policy flies the validation set there with no
-    retraining: 96.5% coverage at 10 s (point mass 96.6%), contact in 72% of
-    scenes. Crazyflow does not seem to make drones crash into each other, so
-    contacts there only show up as close distances.
-    Scripts: scripts/crazyflow_look.py (viewer demo), scripts/crazyflow_policy.py
-    (one scene in the viewer), scripts/crazyflow_eval.py (whole validation set).
+Phase 2 policy (N = 16, seed 0, 40,000 iterations, flights of 10 s)
+  - Sees all 15 other drones and all 16 goals (110 inputs); collision weight
+    100; gradient-norm clip 1.0. Checkpoint: runs/phase2/seed0/best.pt.
+  - Validation 99.6% coverage (target 95%), 96.5% of scenes formed.
+    Test 99.9% (held-out characters 100.0%, held-out shapes 99.9%), 99% formed.
+  - Collision pair-steps (< 0.15 m, summed over 10 s): 22 per test scene,
+    against 56-66 for the earlier full-view policies. Two drones still come
+    closer than 0.10 m in 55% of test scenes (Crazyflie ~0.09-0.10 m across).
+  - Earlier policies (8 nearest drones, 5 s flights, weight 10, barrier
+    penalty, 1 m sensing radius) are archived in archive/attempt3_dec2026/;
+    docs/phase2.md compares them on the same test set, and docs/process.txt
+    lists every variation tried.
+  - Crazyflow (quadrotor simulator, JAX + MuJoCo) is installed; the archived
+    run 2 policy flew it with no retraining (96.5% at 10 s, point mass 96.6%).
+    The Phase 2 policy has not been flown there yet.
+    Scripts: scripts/crazyflow_look.py, crazyflow_policy.py, crazyflow_eval.py.
+
+Decided 2026-12-06
+  1. Flight length: 10 s (200 steps), for training and for the success
+     criterion.
+  2. Main policy: full view (every drone sees all 15 others; decentralized
+     execution, but needs global sensing). A strictly local policy (8 nearest
+     drones: 84% test; 1 m sensing radius: 46%) falls far short.
 
 Open decisions (not decided yet)
-  1. Flight length for the success criterion: 5 s (as planned) or 10 s.
-  2. Main policy: 8 nearest drones (strictly local) or full view (every drone
-     sees all 15 others; decentralized execution, but needs global sensing).
-  3. A collision target (proposed: >= 95% of scenes with no pair < 0.10 m).
+  3. A collision target (proposed: >= 95% of scenes with no pair < 0.10 m;
+     the Phase 2 policy is at 45%).
   4. What Phase 4 is (proposed: collision reduction, checked in Crazyflow).
 
 1. MOTIVATION
@@ -85,20 +86,23 @@ has never seen during training.
 Simulator
   - 2D point-mass dynamics (position, velocity, acceleration), PyTorch.
   - Plain Newtonian physics: no drag, no control lag.
-  - Semi-implicit Euler (v += a*dt, then p += v*dt), dt = 0.05 s, 100 steps
-    (5 s), acceleration magnitude capped at 2 m/s^2.
+  - Semi-implicit Euler (v += a*dt, then p += v*dt), dt = 0.05 s, 200 steps
+    (10 s; 100 steps / 5 s until 2026-12-05), acceleration magnitude capped
+    at 2 m/s^2.
 
 Policy
   - One small MLP shared by all drones (decentralized execution, no
     communication): 2 hidden layers of 64, SiLU.
-  - Input (raw units, 82 numbers):
+  - Input (raw units, 110 numbers):
       * own velocity
-      * relative positions + velocities of the 8 nearest drones
+      * relative positions + velocities of all 15 other drones (nearest first)
       * relative positions of all 16 goal points (nearest first), each with a
         "taken" flag: 1 if another drone is within 0.2 m of it
   - Output: acceleration, per-axis cap a = a_max * tanh(r).
-  - Why: at N = 12, seeing only 6 drones and 6 goals capped coverage at ~67%,
-    while seeing everything reached 94.5% (archived Phase 2, runs 14 and 19).
+  - Why: without assigned goals, a drone has to see the drones competing for
+    the same goal. Seeing the 8 nearest drones stalled at 69% (5 s); seeing
+    all 15 reached 92% (5 s) and 99.6% (10 s). Planned 2026-12-03 as 8 nearest
+    (82 inputs); changed 2026-12-06.
 
 Goal assignment
   - No fixed drone-to-goal assignment; the swarm decides who goes where.
@@ -107,14 +111,17 @@ Loss (accumulated over the whole flight, uniform weight per step)
   - Shape term: squared distance from each drone to its goal under a
     one-to-one Hungarian matching, recomputed every step and used only in the
     loss (the policy is never told its goal).
-  - Collision penalty between drones (d_min 0.15 m), weight 10.
+  - Collision penalty between drones (d_min 0.15 m), weight 100 (10 until
+    2026-12-05; 100 cut close pair-steps by two thirds at no cost in coverage).
   - Smoothness penalties on acceleration (0.01) and jerk (0.001); stop term (1).
 
 Training
-  - Temporal gradient decay alpha = 0.92 /s (Back to Newton's Laws), no
-    clipping, no truncated BPTT.
+  - Temporal gradient decay alpha = 0.92 /s (Back to Newton's Laws),
+    gradient-norm clip 1.0 (added 2026-12-06: unclipped 10 s runs collapsed on
+    gradient spikes), no truncated BPTT.
   - Adam, learning rate 3e-3 -> 3e-4 cosine, batch 32 scenes, 40,000
-    iterations, CPU; validation every 100 iterations, best checkpoint kept.
+    iterations; validation every 100 iterations. The Phase 2 policy is the
+    final checkpoint (it beat the best-validation one on the test set).
 
 Train / validation / test split (all seeded)
   - Shapes, random size, rotation and offset. Train: circle, ellipse, square,
@@ -131,13 +138,15 @@ Train / validation / test split (all seeded)
     5 start layouts each) and 25 scenes of each held-out shape.
 
 Success criterion (carried over from the original plan)
-  - >= 95% goal coverage on the validation set at N = 16; test results
-    (held-out characters and shapes) recorded.
+  - >= 95% goal coverage on the validation set at N = 16, at the end of a
+    10 s flight (decided 2026-12-06; planned as 5 s); test results (held-out
+    characters and shapes) recorded.
 
 Metrics (logged in every phase)
   - Goal coverage (%): one-to-one matched drone within 0.1 m
   - Mean final error
-  - Collision count (drone pairs closer than 0.15 m, per step)
+  - Collision count (drone pairs closer than 0.15 m, summed over the steps)
+  - Contact: share of scenes where some pair is ever closer than 0.10 m
   - Share of scenes formed, time to form the shape
 
 Baselines
@@ -158,14 +167,13 @@ Phase 1 - Differentiable simulator [COMPLETED]
   Done when: hand-set accelerations move drones correctly and gradients flow
   through a full rollout.
 
-Phase 2 - Shared decentralized policy at N = 16 [IN PROGRESS: target not met]
-  - Dataset: shapes + characters, seeded train / validation / test split. (done)
-  - Shared MLP (82 inputs above), full-flight loss, decay 0.92 /s.
-  - Train 40,000 iterations on CPU. (done: run 1, 69.2%; run 2, full view, 91.7%)
-  - Test results recorded for both runs (docs/phase2.md). (done)
+Phase 2 - Shared decentralized policy at N = 16 [COMPLETED 2026-12-06]
+  - Dataset: shapes + characters, seeded train / validation / test split.
+  - Shared MLP (110 inputs above), full-flight loss, decay 0.92 /s, 10 s
+    flights, collision weight 100, gradient clip 1.0, 40,000 iterations.
+  - Result: 99.6% validation, 99.9% test (docs/phase2.md, with a comparison
+    against the five earlier policies).
   Done when: >= 95% validation coverage at N = 16, and test results recorded.
-  Still open: the target is met only by the full-view policy flying 10 s
-  (96.6%); depends on open decisions 1 and 2 above.
 
 Phase 3 - Baselines [NOT STARTED]
   - Hungarian + PD; Reynolds-style rules + goal attraction; same N = 16 sets

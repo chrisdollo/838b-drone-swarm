@@ -1,7 +1,7 @@
 """Export a trained policy and the preset shapes for the browser demo (demo/).
 
     uv run python scripts/export_demo.py                                  # run 2 (full view), the default
-    uv run python scripts/export_demo.py --run runs/10s/full_coll100/seed0   # any other run's best.pt
+    uv run python scripts/export_demo.py --run archive/attempt3_dec2026/runs/run2_fullview_5s   # any other run folder's best.pt
 
 Writes
   demo/assets/policy.json    MLP weights + observation settings + simulator constants
@@ -104,7 +104,7 @@ def export_cases(pol, cfg) -> dict:
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("--run", default="runs/phase2_full/seed0", help="run folder with best.pt")
+    ap.add_argument("--run", default="runs/phase2/seed0", help="run folder with best.pt")
     a = ap.parse_args()
     cfg = load_config()
     pj, pol = export_policy(ROOT / a.run, cfg)

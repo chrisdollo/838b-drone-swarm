@@ -3,10 +3,10 @@
 sim:
   dim: 2         # 2D point masses
   dt: 0.05       # s, integration step
-  steps: 100     # rollout length (5 s)
+  steps: 200     # rollout length (10 s; 5 s until 2026-12-05)
   a_max: 2.0     # m/s^2, hard cap on the commanded acceleration magnitude
 
-# ---------------- Phase 2 (N = 16 only, decided 2026-12-03) ----------------
+# ---------------- Phase 2 (N = 16 only; final policy settings chosen 2026-12-06) ----------------
 
 data:
   n_min: 16                     # every batch has N = 16
@@ -35,7 +35,7 @@ data:
   test_per_shape: 25            # scenes per held-out shape family (random size, rotation, offset)
 
 policy:
-  k_neighbors: 8                # nearest drones seen (decided 2026-12-03)
+  k_neighbors: 15               # nearest drones seen: all 15 others (full view, chosen 2026-12-06; 8 until then)
   k_goals: 16                   # nearest goals seen: all of them at N = 16
   hidden: [64, 64]              # SiLU
   taken_radius: 0.2             # m, a goal is "taken" if another drone is this close
@@ -46,7 +46,7 @@ loss:
   time_weighting: uniform       # uniform | final
   d_min: 0.15                   # m, collision distance
   collision: squared            # squared: max(0, d_min - d)^2 | inverse: barrier (1/d - 1/d_min)^2 (losses.collision_penalty)
-  w_collision: 10.0
+  w_collision: 100.0            # 10 until 2026-12-05
   w_acc: 0.01
   w_jerk: 0.001
   w_stop: 1.0
@@ -58,7 +58,7 @@ train:
   lr_min: 3.0e-4
   decay_alpha: 0.92             # 1/s, temporal gradient decay (Back to Newton's Laws value; exp(-0.92*0.05)=0.955 per step)
   tbptt: 0                      # truncated BPTT: cut the gradient every K steps (0 = full BPTT)
-  grad_clip: 0.0                # max gradient norm (0 = off)
+  grad_clip: 1.0                # max gradient norm (0 = off); stops the gradient spikes of long rollouts
   val_every: 100
   device: cpu                   # tiny network: CPU much faster than MPS here (measured)
   patience: 0                   # early stopping: stop after this many iterations without a gain of min_delta (0 = off)

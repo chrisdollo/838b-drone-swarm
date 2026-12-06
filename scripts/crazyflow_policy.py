@@ -34,7 +34,7 @@ HEIGHT = 1.0      # flight height (m)
 TAKEOFF = 3.0     # seconds to take off and settle before the policy starts
 
 ap = argparse.ArgumentParser()
-ap.add_argument("--run", default="phase2_full", help="phase2_full (sees all drones) or phase2 (8 nearest)")
+ap.add_argument("--run", default="phase2", help="run folder under runs/ (phase2: the Phase 2 policy)")
 ap.add_argument("--scene", type=int, default=0, help="validation scene index (0-199)")
 ap.add_argument("--seconds", type=float, default=10.0, help="how long the policy flies")
 ap.add_argument("--no-view", action="store_true", help="run without the MuJoCo window")

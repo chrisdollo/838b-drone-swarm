@@ -1,6 +1,6 @@
 """Figures for one trained run: loss history and GIFs, in docs/figures/phase2/<name>/.
 
-    uv run python -m swarm.run_report --runs phase2 --name n16 --seed 0
+    uv run python -m swarm.run_report --runs phase2 --name policy --seed 0
 
 Writes:
   loss_history.png   every loss term (times its weight, 200-iteration average) and the validation curve

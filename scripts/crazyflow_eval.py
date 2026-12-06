@@ -28,7 +28,7 @@ TAKEOFF = 3.0     # seconds to take off and settle before the policy starts
 CONTACT = 0.10    # two Crazyflie centres closer than this touch (the drone is ~0.09-0.10 m across)
 
 ap = argparse.ArgumentParser()
-ap.add_argument("--run", default="phase2_full", help="phase2_full (sees all drones) or phase2 (8 nearest)")
+ap.add_argument("--run", default="phase2", help="run folder under runs/ (phase2: the Phase 2 policy)")
 ap.add_argument("--seconds", type=float, default=10.0, help="how long the policy flies")
 args = ap.parse_args()
 

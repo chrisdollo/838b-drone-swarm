@@ -1,9 +1,10 @@
-"""Evaluate saved policies on the fixed validation (200) and test (115) sets, flying 10 s (200 steps).
+"""Compare the Phase 2 policy with the earlier policies on the fixed validation (200) and test (115) sets, 10 s.
 
-    uv run python scripts/eval_10s.py
+    uv run python scripts/eval_phase2.py
 
-Policies: the best.pt of every 10 s run that has one (runs/10s/*/seed0), plus runs 1 and 2 (trained on 5 s) for
-reference. Writes docs/figures/10s/eval_best.json and prints one table per set.
+Policies: the Phase 2 policy (runs/phase2/seed0/best.pt) and the five earlier policies it replaced, archived in
+archive/attempt3_dec2026/runs/. Every policy flies 10 s (200 steps), whatever length it was trained on. Writes
+docs/figures/phase2/comparison.json and prints one table per set.
 
 Metrics (swarm/metrics.py, at the end of the 10 s flight unless noted)
   coverage       goals whose one-to-one matched drone is within 0.1 m
@@ -28,14 +29,14 @@ from swarm.policy import controller, load_policy      # noqa: E402
 from swarm.sim import initial_state, rollout          # noqa: E402
 
 CONTACT = 0.10
+OLD = "archive/attempt3_dec2026/runs"
 POLICIES = [  # (label, run folder[, checkpoint, default best.pt])
-    ("run 1: 8 nearest (5 s)", "runs/phase2/seed0"),
-    ("run 2: full view (5 s)", "runs/phase2_full/seed0"),
-    ("full view (10 s)", "runs/10s/full/seed0"),
-    ("weight 100, best", "runs/10s/full_coll100/seed0"),
-    ("weight 100, final", "runs/10s/full_coll100/seed0", "final.pt"),
-    ("barrier", "runs/10s/full_barrier/seed0"),
-    ("sensing radius 1 m", "runs/10s/radius1m/seed0"),
+    ("Phase 2 policy", "runs/phase2/seed0"),
+    ("full view, weight 10 (10 s)", f"{OLD}/10s/full/seed0"),
+    ("run 2: full view (5 s)", f"{OLD}/run2_fullview_5s/seed0"),
+    ("run 1: 8 nearest (5 s)", f"{OLD}/run1_8nearest_5s/seed0"),
+    ("barrier (10 s)", f"{OLD}/10s/full_barrier/seed0"),
+    ("sensing radius 1 m (10 s)", f"{OLD}/10s/radius1m/seed0"),
 ]
 
 
@@ -73,15 +74,15 @@ if __name__ == "__main__":
         pol = load_policy(ROOT / run, cfg, ck)
         it = torch.load(ROOT / run / ck, map_location="cpu", weights_only=False).get("it")
         results[label] = dict(run=run, checkpoint=ck, iteration=it, **{k: evaluate(pol, s, cfg) for k, s in sets.items()})
-    out = ROOT / "docs/figures/10s/eval_best.json"
+    out = ROOT / "docs/figures/phase2/comparison.json"
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(results, indent=1))
     for k in sets:
         print(f"\n{k}, flown 10 s")
-        print(f"  {'policy':24s} {'it':>6s} {'coverage':>9s} {'formed':>7s} {'err (m)':>8s} {'pairs<.15':>9s} "
+        print(f"  {'policy':27s} {'it':>6s} {'coverage':>9s} {'formed':>7s} {'err (m)':>8s} {'pairs<.15':>9s} "
               f"{'contact':>8s} {'closest':>8s}")
         for label, r in results.items():
             s = r[k]
-            print(f"  {label:24s} {r['iteration']:>6} {s['coverage']:9.1%} {s['formed']:7.0%} {s['final_error']:8.3f} "
+            print(f"  {label:27s} {r['iteration']:>6} {s['coverage']:9.1%} {s['formed']:7.0%} {s['final_error']:8.3f} "
                   f"{s['collisions']:9.1f} {s['contact']:8.0%} {s['closest_median']:7.3f}m")
     print(f"\nwrote {out.relative_to(ROOT)}")

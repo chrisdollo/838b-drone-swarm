@@ -42,7 +42,7 @@ node demo/test/check.mjs                # observation, actions, goal points and 
 ## Changing the policy
 
 ```bash
-uv run python scripts/export_demo.py --run runs/10s/full_coll100/seed0
+uv run python scripts/export_demo.py --run runs/phase2/seed0
 ```
 
 This exports that run's `best.pt` (any run folder works, including a sensing-radius policy). The panel shows which policy is loaded.
