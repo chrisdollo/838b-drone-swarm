@@ -1,0 +1,114 @@
+{
+ "phase2_full|val|all|5s": {
+  "coverage": 0.916875,
+  "final_error": 0.04465295746922493,
+  "collisions": 29.825,
+  "formed": 0.63,
+  "time_to_form": 3.95
+ },
+ "phase2_full|val|all|10s": {
+  "coverage": 0.965625,
+  "final_error": 0.03142669051885605,
+  "collisions": 42.835,
+  "formed": 0.84,
+  "time_to_form": 4.275
+ },
+ "phase2_full|test|all|5s": {
+  "coverage": 0.8978260869565218,
+  "final_error": 0.046803608536720276,
+  "collisions": 36.26086956521739,
+  "formed": 0.6,
+  "time_to_form": 3.9000000000000004
+ },
+ "phase2_full|test|chars|5s": {
+  "coverage": 0.9421875,
+  "final_error": 0.033320698887109756,
+  "collisions": 77.9,
+  "formed": 0.625,
+  "time_to_form": 3.75
+ },
+ "phase2_full|test|shapes|5s": {
+  "coverage": 0.8741666666666666,
+  "final_error": 0.053994495421648026,
+  "collisions": 14.053333333333333,
+  "formed": 0.5866666666666667,
+  "time_to_form": 4.0
+ },
+ "phase2_full|test|all|10s": {
+  "coverage": 0.9657608695652173,
+  "final_error": 0.03180522471666336,
+  "collisions": 56.10434782608696,
+  "formed": 0.808695652173913,
+  "time_to_form": 4.15
+ },
+ "phase2_full|test|chars|10s": {
+  "coverage": 0.9828125,
+  "final_error": 0.02396262064576149,
+  "collisions": 132.35,
+  "formed": 0.825,
+  "time_to_form": 3.95
+ },
+ "phase2_full|test|shapes|10s": {
+  "coverage": 0.9566666666666667,
+  "final_error": 0.03598794713616371,
+  "collisions": 15.44,
+  "formed": 0.8,
+  "time_to_form": 4.175000000000001
+ },
+ "phase2|val|all|5s": {
+  "coverage": 0.6921875,
+  "final_error": 0.08491672575473785,
+  "collisions": 25.29,
+  "formed": 0.155,
+  "time_to_form": 4.3500000000000005
+ },
+ "phase2|val|all|10s": {
+  "coverage": 0.86,
+  "final_error": 0.06106986850500107,
+  "collisions": 32.245,
+  "formed": 0.46,
+  "time_to_form": 5.975
+ },
+ "phase2|test|all|5s": {
+  "coverage": 0.6635869565217392,
+  "final_error": 0.09258636087179184,
+  "collisions": 32.45217391304348,
+  "formed": 0.09565217391304348,
+  "time_to_form": 4.0
+ },
+ "phase2|test|chars|5s": {
+  "coverage": 0.8125,
+  "final_error": 0.0640655979514122,
+  "collisions": 68.1,
+  "formed": 0.125,
+  "time_to_form": 3.95
+ },
+ "phase2|test|shapes|5s": {
+  "coverage": 0.5841666666666666,
+  "final_error": 0.10779744386672974,
+  "collisions": 13.44,
+  "formed": 0.08,
+  "time_to_form": 4.0
+ },
+ "phase2|test|all|10s": {
+  "coverage": 0.8402173913043478,
+  "final_error": 0.06374438107013702,
+  "collisions": 57.495652173913044,
+  "formed": 0.391304347826087,
+  "time_to_form": 5.7
+ },
+ "phase2|test|chars|10s": {
+  "coverage": 0.903125,
+  "final_error": 0.04696289449930191,
+  "collisions": 135.1,
+  "formed": 0.475,
+  "time_to_form": 5.3500000000000005
+ },
+ "phase2|test|shapes|10s": {
+  "coverage": 0.8066666666666666,
+  "final_error": 0.07269450277090073,
+  "collisions": 16.106666666666666,
+  "formed": 0.3466666666666667,
+  "time_to_form": 6.525
+ }
+}

@@ -1,6 +1,40 @@
 DRONE SWARM SHAPE FORMATION VIA DIFFERENTIABLE PROGRAMMING
-CMSC 838B - Project Plan (N = 16 focus, 2026-12-03)
+CMSC 838B - Project Plan (N = 16 focus, 2026-12-03; status updated 2026-12-05)
 =============================================================
+
+STATUS (2026-12-05)
+-------------------
+Phase 1 COMPLETED. Phase 2 run twice, target not met at 5 s (details in
+docs/phase2.md). Phases 3-7 not started (Phase 7 only if there is time).
+
+Results so far (N = 16, seed 0, 40,000 iterations each, validation = 200 scenes)
+  - Run 1, as designed (8 nearest drones + all 16 goals): 69.2% validation
+    coverage, 66.4% test. It stalls in the same ~62-69% band as every
+    partial-view run in the archive.
+  - Run 2, diagnostic (all 15 drones + all 16 goals, 110 inputs): 91.7%
+    validation, 89.8% test (held-out characters 94.2%, held-out shapes 87.4%).
+    The limited drone view was the bottleneck: without assigned goals, a drone
+    has to see the drones competing for the same goal.
+  - Flying 10 s instead of 5 s (same checkpoints, no retraining): run 2 reaches
+    96.6% validation and 96.6% test; run 1 reaches 86.0% validation. Many drones
+    are still on their way at 5 s.
+  - Collisions are too frequent: in 63% of validation scenes (run 2, 5 s) two
+    drones come closer than 0.10 m (a Crazyflie is ~0.09-0.10 m across). Fewer
+    than 5% of the too-close pair-steps are forced by closely spaced goals.
+  - Crazyflow (quadrotor simulator, JAX + MuJoCo) is installed in the uv
+    environment. The run 2 policy flies the validation set there with no
+    retraining: 96.5% coverage at 10 s (point mass 96.6%), contact in 72% of
+    scenes. Crazyflow does not seem to make drones crash into each other, so
+    contacts there only show up as close distances.
+    Scripts: scripts/crazyflow_look.py (viewer demo), scripts/crazyflow_policy.py
+    (one scene in the viewer), scripts/crazyflow_eval.py (whole validation set).
+
+Open decisions (not decided yet)
+  1. Flight length for the success criterion: 5 s (as planned) or 10 s.
+  2. Main policy: 8 nearest drones (strictly local) or full view (every drone
+     sees all 15 others; decentralized execution, but needs global sensing).
+  3. A collision target (proposed: >= 95% of scenes with no pair < 0.10 m).
+  4. What Phase 4 is (proposed: collision reduction, checked in Crazyflow).
 
 1. MOTIVATION
 -------------
@@ -119,30 +153,51 @@ Demo
 
 4. PHASES
 ---------
-Phase 1 - Differentiable simulator (done)
+Phase 1 - Differentiable simulator [COMPLETED]
   - 2D point-mass drones, every step differentiable (PyTorch).
   Done when: hand-set accelerations move drones correctly and gradients flow
   through a full rollout.
 
-Phase 2 - Shared decentralized policy at N = 16
-  - Dataset: shapes + characters, seeded train / validation / test split.
+Phase 2 - Shared decentralized policy at N = 16 [IN PROGRESS: target not met]
+  - Dataset: shapes + characters, seeded train / validation / test split. (done)
   - Shared MLP (82 inputs above), full-flight loss, decay 0.92 /s.
-  - Train 40,000 iterations on CPU.
+  - Train 40,000 iterations on CPU. (done: run 1, 69.2%; run 2, full view, 91.7%)
+  - Test results recorded for both runs (docs/phase2.md). (done)
   Done when: >= 95% validation coverage at N = 16, and test results recorded.
+  Still open: the target is met only by the full-view policy flying 10 s
+  (96.6%); depends on open decisions 1 and 2 above.
 
-Phase 3 - Baselines
+Phase 3 - Baselines [NOT STARTED]
   - Hungarian + PD; Reynolds-style rules + goal attraction; same N = 16 sets
     and metrics as the policy.
   Done when: one metrics table compares all methods.
 
-Phase 4 - (to be decided)
+Phase 4 - (to be decided; see open decision 4) [NOT STARTED]
 
-Phase 5 - Web demo
+Phase 5 - Web demo [NOT STARTED]
   - JS simulator + JS MLP forward pass, weights loaded from JSON.
   Done when: it runs live in the browser.
 
-Phase 6 - Report + presentation
+Phase 6 - Report + presentation [NOT STARTED]
   - Write-up, figures, GIFs.
+
+Phase 7 - The miracle phase (only if there is time) [NOT STARTED]
+  - A finding, not just a policy: without fixed goals, drones fail when they
+    can't see who they are competing with (run 1 vs run 2). Turn this into a
+    sensing sweep (sensing radius or number of drones seen) and plot how much
+    sensing shape formation needs.
+  - Recovery without communication: remove drones in the middle of a flight
+    and show the rest re-forming the shape on their own. (Fewer drones than
+    goals means some goals stay empty; the policy is trained at N = 16 only.)
+  - Shapes that change mid-flight: switch the target halfway through, e.g.
+    spelling a word one letter at a time. Shows the policy reacting live, not
+    following a plan fixed at the start.
+  - An interactive demo that ties it together: people draw a shape, watch the
+    swarm form it, then click to knock out a drone and watch it recover
+    (extends the Phase 5 web demo).
+  - Back up the "why differentiable" claim: a small comparison with RL on the
+    same task, e.g. training time or number of simulations needed to reach the
+    same coverage.
 
 5. REFERENCES
 -------------

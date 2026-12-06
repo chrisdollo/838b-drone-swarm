@@ -203,3 +203,59 @@ def test_unseen_families_draw_and_star_needs_10_drones():
         assert g.shape == (12, 2)
     with pytest.raises(RuntimeError):
         sample_shape_goals("star", 6, rng, CFG.data, CFG.loss.d_min)
+
+
+# ---------------------------------------------------------------- sensing radius, barrier, ramp (2026-12-05)
+
+def test_sense_radius_hides_far_drones_and_goals():
+    from swarm.observations import obs_size
+    pos = torch.tensor([[[0.0, 0.0], [0.5, 0.0], [3.0, 0.0]]])        # drone 2 is 3 m away
+    goals = torch.tensor([[[0.6, 0.0], [0.0, 0.8], [3.0, 3.0]]])     # goal 2 is out of range of drone 0
+    obs = observe(pos, torch.zeros_like(pos), goals, k_nb=2, k_goal=3, sense_radius=1.0)
+    assert obs.shape == (1, 3, obs_size(2, 3, 1.0)) == (1, 3, 2 + 5 * 2 + 4 * 3)
+    nb = obs[0, 0, 2:12].reshape(2, 5)
+    assert nb[0, 4] == 1 and nb[1, 4] == 0 and nb[1].abs().sum() == 0  # drone 1 visible, drone 2 hidden
+    g, taken, vis = obs[0, 0, 12:18].reshape(3, 2), obs[0, 0, 18:21], obs[0, 0, 21:24]
+    assert vis.tolist() == [1, 1, 0] and g[2].abs().sum() == 0
+    assert taken[0] == 1                                             # drone 1 (visible) sits on goal 0
+    # drone 2 sits near nothing it can see; a far drone on a goal must not set "taken" for drone 0
+    pos2 = torch.tensor([[[0.0, 0.0], [3.0, 0.0], [0.6, 0.05]]])
+    far = observe(pos2[:, :2], torch.zeros(1, 2, 2), torch.tensor([[[3.0, 0.1]]]), k_nb=1, k_goal=1, sense_radius=1.0)
+    assert far[0, 0, -2:].tolist() == [0, 0]                         # goal out of range: not taken, not visible
+
+
+def test_sense_radius_off_matches_old_layout():
+    b = scene(16)
+    vel = torch.randn_like(b["start"])
+    torch.testing.assert_close(observe(b["start"], vel, b["goals"], 8, 16, 0.2),
+                               observe(b["start"], vel, b["goals"], 8, 16, 0.2, sense_radius=0.0))
+
+
+def test_sense_radius_far_drone_does_not_matter():
+    torch.manual_seed(0)
+    pos = torch.rand(1, 6, 2)
+    pos[0, -1] = torch.tensor([1.5, 1.5])                            # > 1 m from every other drone
+    goals = torch.rand(1, 6, 2)
+    pos2 = pos.clone(); pos2[0, -1] = torch.tensor([1.6, 1.4])
+    o1 = observe(pos, torch.zeros_like(pos), goals, 5, 6, 0.2, sense_radius=0.4)
+    o2 = observe(pos2, torch.zeros_like(pos2), goals, 5, 6, 0.2, sense_radius=0.4)
+    near = ((pos[0, :-1] - pos[0, -1]).norm(dim=-1) > 1.0) & ((pos2[0, :-1] - pos2[0, -1]).norm(dim=-1) > 1.0)
+    torch.testing.assert_close(o1[0, :-1][near], o2[0, :-1][near])
+
+
+def test_inverse_barrier():
+    from swarm.losses import collision_penalty
+    def pen(d, kind):
+        pos = torch.tensor([[[[0.0, 0.0], [d, 0.0]]]])
+        return collision_penalty(pos, 0.15, kind).item()
+    assert pen(0.2, "inverse") == 0 and pen(0.2, "squared") == 0
+    assert pen(0.05, "inverse") / pen(0.10, "inverse") > 10          # steep: grows much faster than squared
+    assert pen(0.05, "squared") / pen(0.10, "squared") < 5
+    assert np.isfinite(pen(0.0, "inverse"))
+
+
+def test_collision_ramp():
+    from swarm.train import collision_weight
+    cfg = load_config(**{"train.collision_ramp": 0.5, "train.iters": 100, "loss.w_collision": 100.0})
+    assert [collision_weight(cfg, i) for i in (0, 25, 50, 99)] == [0.0, 50.0, 100.0, 100.0]
+    assert collision_weight(load_config(), 0) == load_config().loss.w_collision

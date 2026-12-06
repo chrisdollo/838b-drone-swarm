@@ -39,11 +39,13 @@ policy:
   k_goals: 16                   # nearest goals seen: all of them at N = 16
   hidden: [64, 64]              # SiLU
   taken_radius: 0.2             # m, a goal is "taken" if another drone is this close
+  sense_radius: 0.0             # m, see only drones and goals this close, with visible flags (0 = no limit)
 
 loss:
   shape: hungarian              # hungarian (re-matched every step; |p - g|^2) | assigned (matched once at start: 16.1%) | energy (18.4%)
   time_weighting: uniform       # uniform | final
   d_min: 0.15                   # m, collision distance
+  collision: squared            # squared: max(0, d_min - d)^2 | inverse: barrier (1/d - 1/d_min)^2 (losses.collision_penalty)
   w_collision: 10.0
   w_acc: 0.01
   w_jerk: 0.001
@@ -61,6 +63,8 @@ train:
   device: cpu                   # tiny network: CPU much faster than MPS here (measured)
   patience: 0                   # early stopping: stop after this many iterations without a gain of min_delta (0 = off)
   min_delta: 0.005              # 0.5 points of validation coverage
+  collision_ramp: 0.0           # share of iters over which w_collision rises linearly from 0 (0 = constant)
+  best_after: 0                 # best.pt only tracks validation checks from this iteration on
 
 metrics:
   cover_radius: 0.1             # m, goal covered if its one-to-one matched drone is this close

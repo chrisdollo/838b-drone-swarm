@@ -1,0 +1,296 @@
+TRAINING PROCESS: EVERY VARIATION TRIED (as of 2026-12-06)
+Decentralized drone swarm shape formation via differentiable simulation, CMSC 838B
+
+How to read this file
+  - Three attempts, each with its COMMON SETUP stated once; every entry lists only what differs from it.
+  - Every entry is at most 3 lines: S = setup, R = results, N = note (optional).
+  - Seed repeats and longer re-runs of the same configuration are merged into one entry.
+  - Metrics are NOT comparable across attempts:
+      Attempt 1: "filled" = share of goal slots whose one-to-one (Hungarian) matched drone is within
+                 d_min = 0.4 drone spacings, mean over N = 8-96; "tr/ho" = training / held-out shapes.
+      Attempts 2-3: "coverage" = share of goals whose one-to-one matched drone is within 0.1 m at the end of
+                 the flight (5 s unless stated); collisions = pair-steps closer than 0.15 m, summed over the flight;
+                 formed = share of scenes holding >= 95% coverage to the end.
+
+=====================================================================================================
+ATTEMPT 1 (Nov 2026; archive/, details in archive/summary/summary.txt)
+=====================================================================================================
+COMMON SETUP
+  Sim: 2D point mass WITH damping c = 0.5, dt 0.05 s, 100 steps (curriculum 40 -> 70 -> 100 steps at it 0/500/1000),
+  a_max 2. Starts in a 1 x 1 m box. Policy: MLP 39 -> 64 -> 64 -> 2, SiLU, a = 2 tanh; inputs = 6 nearest drones
+  (rel. pos), 8 nearest goals (rel. pos) + distance from each goal to its nearest other drone, d_min, own velocity;
+  distances x10. Loss divided by spacing^2: shape + 10 collision (d_min = 0.4 spacing) + 0.01 effort.
+  Adam 3e-3 -> 3e-4 cosine, batch 32, grad clip 1.0, 3,000 iterations.
+
+A1-1  v1
+  S: 32 drones, 64 goals, Chamfer loss (last 20% of steps), fixed d_min 0.02, no "goal taken" input.
+  R: formed simple shapes but drones clumped on taken goals, ~11 close pairs/scene (40 on lines), failed on text.
+
+A1-2  v2 baseline
+  S: v1 + "taken" input, d_min = 0.4 spacing, grid of N x M cells (8-64 drones, 1-8 goals per drone), s^2 scaling.
+  R: Chamfer 2.23x the per-scene optimum (train) / 2.25x (held-out); 6.1 close pairs; unevenness 0.43.
+  N: good with >= 2 goals per drone (1.3-2.4x), weak with 1 goal per drone (3-6.5x); plateau after ~1,250 its.
+
+A1-3  v2 + spacing term
+  S: A1-2 + PU-Net-style repulsion (weight 1, radius 0.8 spacing, last 20% of steps).
+  R: 2.19x / 2.34x; close pairs 6.1 -> 3.2; crowding 20.6% -> 9.9%. On the v3 benchmark: 40% / 46% filled.
+
+A1-4  v3 baseline (one goal slot per drone)
+  S: M = N, N uniform 8-96, slot layout (corners/ends first), + random 1-4 character strings in training.
+  R: filled 29% / 37%, slot error 1.84 / 1.30 spacings, 25% of slots shared, 15.1 close pairs.
+  N: checkpoint picked on slot error kept an early, worse model (37% at the end).
+
+A1-5  v3 + spacing term
+  S: A1-4 + the spacing term of A1-3.
+  R: filled 42% / 50%, slot error 1.60 / 1.18, 19% shared, 6.8 close pairs (per-scene optimum: 72% / 76%).
+  N: words: UMD 72%, LOVE 65%, FIRE 52%, HI 50%, MARRY ME 33%; filling falls with N (55% at 8 -> 33% at 96).
+
+--- Loss study: geometric shapes only, M = N, N = 8-96, shape scored over the last 20% of steps ---
+A1-6  Chamfer
+  S: loss study baseline (Chamfer, plain).
+  R: filled 45% / 56%, formed 12%, shared 18%, 10.5 close pairs.
+A1-7  Matching
+  S: Hungarian matching on the final frame, held over the scoring window, squared distance.
+  R: filled 20% / 19%, formed 0%, 27.0 close pairs; learned high-gain "bang-bang" control (strong pull to one slot).
+A1-8  Sinkhorn
+  S: entropic optimal transport (blur 0.25 spacing), plan on the final frame.
+  R: filled 17% / 20%, formed 0%, 36.0 close pairs; collapsed to 1-5% late in training.
+A1-9  Energy distance
+  S: energy distance (MMD; drones vs slots as distributions, no assignment), weight 10.
+  R: filled 26% / 28%, formed 2%, 13.2 close pairs; collapsed (grad norm 1e5-1e13 once T reached 100).
+A1-10 Laplacian
+  S: matching + Laplacian shape-error term.
+  R: filled 30% / 33%, formed 4%, 9.7 close pairs; collapsed.
+A1-11 Energy, stabilized
+  S: energy (weight 10) with Huber-like |x| -> sqrt(|x|^2 + (0.2 s)^2), truncated BPTT every 25 steps.
+  R: filled 69% / 74%, formed 61%, shared 9%, 1.4 close pairs (best of attempt 1's loss study).
+  N: by N: 94% at N = 8, 92% at 16, 85% at 24, 73% at 32, 51% at 48, 49% at 64, 38% at 96.
+A1-12 Energy, stabilized, every step
+  S: A1-11 but the shape scored at every step instead of the last 20%.
+  R: filled 58% / 63%, formed 45%, 0.5 close pairs; forms ~2x faster (median step 27 vs 56).
+
+A1-13 Stabilizer screen (abandoned)
+  S: 5 losses x {clip only, TBPTT 25, decay 0.92/step}, 1,000 iterations, compressed curriculum.
+  R: none: only 5 of 15 runs started and none got past iteration 0 (archive/runs/screen_*).
+
+A1-14 Full grid, 100 runs (Colab GPU, ~1 h each; every row in the APPENDIX)
+  S: 5 losses x {plain, robust (Huber 1 spacing / energy smoothing 0.2)} x 5 time weightings {final, last 20%, every,
+     terminal = half last + half every, discount gamma 0.95} x {TBPTT 25, gradient decay 0.92 PER STEP}; geometric, N 8-96.
+  R: best: energy/plain/discount/TBPTT 74% / 81%, formed 68%, 0.5 close pairs. Mean filled by factor: time final 61%,
+     last 41%, terminal 39%, discount 34%, every 27%; loss energy 57%, chamfer 50%, laplacian/matching/sinkhorn 32-33%;
+     12 of 100 collapsed (9 with decay, 3 with TBPTT). Best runs: ~94% at small N vs ~56% at large N.
+
+=====================================================================================================
+ATTEMPT 2 (Dec 1-3, 2026; archive/attempt2_dec2026/, details in its docs/phase2.md)
+=====================================================================================================
+COMMON SETUP (unless an entry says otherwise)
+  Sim: point mass, NO damping, semi-implicit Euler, dt 0.05 s, 100 steps (5 s), |a| <= 2 m/s^2. Starts uniform in a
+  4 x 4 m box, at rest, >= 0.15 m apart. Shapes: 8 geometric families (circle, ellipse, square, rectangle, triangle,
+  pentagon, hexagon, convex polygon), 1-2 m, random rotation/offset; corners-first goal points; test = Hershey glyphs.
+  Policy: MLP 44 -> 64 -> 64 -> 2 SiLU, a = 2 tanh per axis; inputs = own velocity, 6 nearest drones (rel. pos + vel),
+  6 nearest goals (rel. pos) + taken flag (another drone within 0.2 m). Loss: shape (Hungarian matching recomputed every
+  step, |p - g|^2, uniform over steps) + 10 collision max(0, 0.15 - d)^2 + 0.01 acc + 0.001 jerk + 1 stop.
+  Training: temporal gradient decay alpha = 0.92 /s, no clip, no TBPTT; Adam 3e-3 -> 3e-4 cosine, batch 32, CPU,
+  best checkpoint by validation coverage (every 100 its).
+
+A2-0  First planned setup
+  S: N = 6-24, energy distance loss, 2 x 32 tanh MLP, radial output cap, decay alpha = 2 /s, 3,000 its.
+  R: ~7% coverage (mean over N).
+A2-D  Diagnostics (1,000 its each, one change from A2-0)
+  S: D1 no decay; D2 Hungarian per step; D3 no acc/jerk penalty; D4 lr 1e-2; D5 shape scored at the final step only.
+  R: A2-0 at 1k its 6.4%; D1 16.4%; D2 15.5%; D3 7.5%; D4 6.2%; D5 4.6%.
+A2-1  No decay
+  S: A2-0 without gradient decay (energy loss, 2 x 32 tanh, N = 6-24, 3,000 its).
+  R: 18.4% mean over N (3.0% at N = 6).
+A2-2  2 x 64 SiLU network + small start box
+  S: A2-1 with 2 x 64 SiLU, per-axis tanh cap, starts in a 1 x 1 m box.
+  R: 4.9% (N = 6: 1.7%).
+A2-3  + clipping and truncated BPTT
+  S: A2-2 + grad clip 1.0 + TBPTT every 25 steps.
+  R: 7.0% (N = 6: 0.7%).
+A2-4  Back to the 4 x 4 m start box
+  S: A2-3 with starts in 4 x 4 m.
+  R: 8.2% (N = 6: 0.7%).
+A2-5  Matching fixed at the start
+  S: Hungarian once on start positions, |p - g|^2; decay 0.92 /s, no clip, no TBPTT; N = 6-24.
+  R: 16.1% (N = 6: 0.0%): an untold goal makes drones fly to the average of candidate goals.
+A2-6  Matching every step
+  S: A2-5 with the Hungarian matching recomputed every step (the shape loss used from here on).
+  R: 23.4% mean over N (N = 6: 2.7%).
+A2-7  N = 6 only
+  S: A2-6 trained and validated at N = 6 only; 6,000 its, then 10,000 its (3 seeds).
+  R: 6k: 93.3%. 10k: val 99.7 +/- 0.3%, unseen glyphs 88.7 +/- 3.2%, 0.3 collisions, formed 98%, time to form 3.1 s.
+  N: transfer without retraining: 21-28% at N = 12-24; unseen shapes at N = 6: 87% (heart 95%, spiral 88%).
+A2-8  N = 12, 6 neighbours (one config, several lengths)
+  S: A2-7 recipe at N = 12; 10k its (3 seeds), 20k its (3 seeds), 50k its (seed 0, 200-scene validation).
+  R: 10k 54.9 +/- 1.0%; 20k 62.1 +/- 5.0%; 50k 66.8% (glyphs 50.6%, final error 0.098 m, 7.3 collisions).
+  N: drones end near but not within 0.1 m of goals; best checkpoints come late, after the learning rate decays.
+A2-9  N = 12, early stopping
+  S: N = 12, up to 20k its, stop after 2,000 its without a 0.5-point gain; 3 seeds on Apple MPS.
+  R: stopped at 6.4-6.8k its: 51.0 +/- 1.4% (worse than no early stopping); MPS ~10x slower than CPU.
+A2-10 N = 12, 4 neighbours
+  S: N = 12, 4 nearest drones (36 inputs); 20k its with early stopping (3 seeds), then 50k its (seed 0).
+  R: 46.9 +/- 4.5% (20k), 48.2% (50k; glyphs 37.6%); more collisions at N = 24 (209 vs 174 pair-steps).
+A2-11 N = 6, 4 neighbours
+  S: N = 6, 4 nearest drones, 50k its, seed 0, 200-scene validation.
+  R: val 98.4%, glyphs 94.6%, 0.5 collisions, formed 95.5%.
+A2-12 N = 12, bigger networks (stopped early)
+  S: N = 12, 6 neighbours, 3 x 64 / 2 x 128 / 128-128-64 SiLU; 50k planned, stopped at 47k / 39k / 35k.
+  R: 54.4% / 55.5% / 58.4%, none ahead of 2 x 64 at the same iteration: network size is not the bottleneck.
+A2-13 N = 12, full information
+  S: N = 12, all 11 drones + all 12 goals observed (82 inputs), 50k its.
+  R: val 94.5% (vs 66.8% with 6 neighbours), final error 0.040 m, 3.7 collisions, formed 77.5%; glyphs 59.9%.
+  N: does not transfer across N: 67.5% at N = 16, 50.4% at N = 20; 3-28% for N = 12 policies at N = 6.
+A2-14 Mixed N
+  S: N uniform 6-24 per batch, 6 neighbours + 6 goals, 50k its, validation at N = 6/12/18/24.
+  R: 64.7% mean (71.0 / 62.3 / 61.9 / 63.7%); one policy works at every N but far from 95% at any N.
+A2-15 Attention policy (never finished)
+  S: 4-head attention over the 12 nearest drones + 12 nearest goals; mixed N and N = 12; 20k its on Colab.
+  R: no result: stopped locally after ~1,000 its (too slow), Colab runs never completed.
+
+Reference, no training (attempt 2, N = 6): Hungarian + PD 100% val / 100% glyphs, forms in 1.7 s; Boids + goal 44% / 37%.
+
+=====================================================================================================
+ATTEMPT 3, CURRENT (Dec 3, 2026 -; docs/phase2.md, docs/plan.txt)
+=====================================================================================================
+COMMON SETUP
+  As attempt 2, except: N = 16 only; inputs = own velocity, 8 nearest drones (rel. pos + vel), ALL 16 goals (rel. pos)
+  + taken flags = 82 numbers; training data = half geometric shapes (9 families incl. spiral, polyline), half Hershey
+  characters (25 trained; A G I J L P 1 2 held out); 40,000 its, seed 0. Validation 200 scenes; test 115 scenes
+  (8 held-out characters x 5 starts + 25 each of heart, star, hexagon). Contact = pair closer than 0.10 m.
+
+A3-1  8 nearest drones + all 16 goals
+  S: common setup (82 inputs), 5 s flights; 1.9 h CPU.
+  R: val 69.2%, test 66.4% (characters 81.3%, shapes 58.4%); final error 0.085 m; 25.3 collisions; formed 15.5%.
+  N: flown 10 s without retraining: val 86.0%, held-out characters 90.3%, held-out shapes 80.7%.
+A3-2  Full view: all 15 drones + all 16 goals
+  S: A3-1 with 15 neighbours (110 inputs), 5 s flights; ~2 h CPU.
+  R: val 91.7%, test 89.8% (characters 94.2%, shapes 87.4%); 0.045 m; 29.8 collisions; formed 63%; contact in 63% of val scenes.
+  N: flown 10 s without retraining: val 96.6%, test 96.6%, 43 collisions; in Crazyflow (quadrotor sim) 96.5%, contact 72%.
+
+--- Started 2026-12-05, stopped 2026-12-06 before 40k: 10 s flights (200 steps), seed 0, full view unless stated.
+    Results: best.pt flown 10 s; test = 115 held-out scenes; contact = scenes with a pair ever < 0.10 m ---
+A3-3  Sensing radius 1.0 m
+  S: sees only drones and goals within 1.0 m (15 drone + 16 goal slots, zeroed beyond 1 m, + visible flags = 141 inputs);
+     taken flag counts only visible drones; collision weight 10. Stopped at 16.1k its (best at 14.7k).
+  R: val 46.7%, test 46.3%, 134 collisions, contact 77%: stalled below 47% from ~7k its on.
+A3-4  Collision weight 100
+  S: squared collision penalty weight 10 -> 100; collapsed at 13.5k (gradient spike), resumed from 18k with grad clip 1.0 to 40k.
+  R: final (40k): test 99.9%, formed 99%, 22.2 collisions (run 2: 56), contact 55%; best (29k): test 99.6%, 25.6 coll.
+  N: clipping caught 136 steps (spikes to 427) with no coverage drop; collisions kept falling 54 -> 17 (val) after resume.
+A3-5  Barrier collision penalty
+  S: penalty (1/d' - 1/0.15)^2 for d < 0.15 m, d' = sqrt(d^2 + 0.02^2), weight 0.1. Stopped at 18k (best at 13.4k).
+  R: val 82.6% / 10.9 collisions; test 80.3%, 10.8 collisions, contact 17% (all others 55-77%), closest 16 cm median.
+  N: gradient explosion at 13,479 its (norm 12,142 vs 0.06), coverage fell to 4.5% and was ~13% when stopped.
+A3-6  Collision weight ramp
+  S: squared penalty, weight rises linearly 0 -> 100 over the first 20k its, then held; best checkpoint only from 20k on.
+  R: stopped at 17.7k, before best.pt tracking began: no checkpoint evaluated. Training log: 99.4% / 40 at 12.6k.
+A3-7  Full view, trained on 10 s flights
+  S: A3-2 trained on 10 s flights instead of 5 s (Mac CPU). Stopped at 27.2k its (best at 20.4k).
+  R: val 99.6%; test 98.8% (characters 98.3%, shapes 99.1%), formed 91%; 66 collisions, contact 74% (run 2: 55%).
+
+=====================================================================================================
+APPENDIX: ATTEMPT 1 GRID (A1-14), ALL 100 RUNS, sorted by filled (training shapes)
+  filled tr/ho = slots filled on training / held-out shapes; formed = scenes formed; close = close pairs per scene
+=====================================================================================================
+  loss      form   time     stab  | fill tr/ho | formed | close | collapsed
+  energy    plain  discount tbptt |  74/ 81% |   68%  |   0.5 | 
+  laplacian robust final    decay |  73/ 74% |   69%  |   1.5 | 
+  energy    plain  final    decay |  72/ 75% |   62%  |   1.1 | 
+  energy    robust discount tbptt |  72/ 77% |   70%  |   0.4 | 
+  matching  robust final    decay |  72/ 76% |   70%  |   1.3 | 
+  energy    plain  last     decay |  71/ 79% |   67%  |   1.0 | 
+  energy    plain  last     tbptt |  70/ 76% |   64%  |   0.7 | 
+  energy    robust last     tbptt |  70/ 75% |   65%  |   1.6 | 
+  energy    robust last     decay |  70/ 76% |   67%  |   1.1 | 
+  sinkhorn  robust final    decay |  69/ 73% |   69%  |   1.4 | 
+  sinkhorn  plain  final    decay |  69/ 75% |   73%  |   1.5 | 
+  laplacian plain  final    decay |  68/ 74% |   69%  |   2.3 | 
+  energy    robust final    decay |  67/ 75% |   67%  |   1.1 | 
+  matching  plain  final    decay |  67/ 69% |   71%  |   3.0 | 
+  energy    plain  terminal tbptt |  66/ 72% |   63%  |   0.6 | 
+  laplacian plain  final    tbptt |  65/ 74% |   67%  |   2.2 | 
+  matching  robust final    tbptt |  65/ 72% |   64%  |   4.0 | 
+  sinkhorn  plain  final    tbptt |  64/ 66% |   64%  |   4.4 | 
+  sinkhorn  robust final    tbptt |  63/ 71% |   61%  |   4.1 | 
+  matching  plain  final    tbptt |  61/ 63% |   58%  |   5.0 | 
+  energy    robust terminal tbptt |  61/ 69% |   65%  |   0.7 | 
+  energy    plain  every    tbptt |  60/ 67% |   51%  |   0.6 | 
+  laplacian robust final    tbptt |  60/ 66% |   61%  |   4.4 | 
+  energy    robust every    tbptt |  59/ 63% |   52%  |   0.4 | 
+  chamfer   robust final    tbptt |  56/ 68% |   30%  |   3.9 | 
+  chamfer   plain  final    decay |  54/ 64% |   24%  |   7.9 | 
+  chamfer   robust final    decay |  54/ 62% |   25%  |  10.4 | 
+  chamfer   plain  final    tbptt |  53/ 63% |   27%  |   6.0 | 
+  chamfer   plain  last     tbptt |  53/ 63% |   22%  |  10.0 | 
+  chamfer   robust every    tbptt |  52/ 62% |   23%  |   5.4 | 
+  chamfer   plain  last     decay |  52/ 65% |   22%  |   9.6 | 
+  chamfer   plain  terminal tbptt |  52/ 64% |   26%  |   3.8 | 
+  chamfer   robust discount tbptt |  51/ 59% |   21%  |   5.4 | 
+  chamfer   robust terminal tbptt |  51/ 59% |   19%  |   4.4 | 
+  chamfer   robust last     decay |  51/ 63% |   24%  |   9.9 | 
+  chamfer   plain  discount decay |  50/ 56% |   18%  |   3.3 | 
+  chamfer   plain  discount tbptt |  50/ 59% |   22%  |   5.0 | 
+  chamfer   plain  every    tbptt |  50/ 57% |   20%  |   4.4 | 
+  chamfer   robust last     tbptt |  50/ 58% |   20%  |   6.5 | 
+  chamfer   robust discount decay |  49/ 57% |   16%  |   5.1 | 
+  matching  plain  last     decay |  49/ 45% |   38%  |   6.3 | 
+  chamfer   plain  terminal decay |  48/ 57% |   19%  |   4.6 | 
+  energy    plain  discount decay |  48/ 56% |   47%  |   2.6 | YES
+  energy    robust discount decay |  47/ 53% |   45%  |   2.6 | 
+  chamfer   robust terminal decay |  46/ 51% |   14%  |   4.9 | 
+  laplacian robust terminal tbptt |  46/ 51% |   36%  |   4.3 | 
+  energy    plain  terminal decay |  45/ 58% |   44%  |   2.3 | 
+  sinkhorn  robust terminal tbptt |  43/ 42% |   27%  |   4.1 | 
+  energy    plain  every    decay |  40/ 48% |   37%  |   5.2 | 
+  energy    robust final    tbptt |  37/ 42% |   32%  |   5.7 | YES
+  energy    robust terminal decay |  37/ 42% |   31%  |   4.4 | YES
+  energy    robust every    decay |  36/ 40% |   33%  |   4.7 | YES
+  laplacian robust last     tbptt |  34/ 34% |   10%  |  13.2 | 
+  chamfer   plain  every    decay |  33/ 42% |    7%  |  17.5 | 
+  sinkhorn  plain  terminal decay |  33/ 33% |    9%  |   7.4 | YES
+  energy    plain  final    tbptt |  33/ 34% |   25%  |   4.8 | 
+  chamfer   robust every    decay |  33/ 39% |    1%  |  17.7 | YES
+  laplacian plain  last     tbptt |  33/ 36% |   20%  |   9.4 | 
+  sinkhorn  robust terminal decay |  33/ 34% |   14%  |   7.5 | 
+  laplacian plain  terminal tbptt |  33/ 33% |   18%  |   4.9 | 
+  matching  plain  last     tbptt |  32/ 34% |   18%  |  15.3 | 
+  matching  robust terminal decay |  30/ 32% |    8%  |   9.4 | 
+  laplacian robust terminal decay |  30/ 34% |   13%  |   9.8 | YES
+  matching  robust terminal tbptt |  29/ 31% |    9%  |   8.9 | 
+  sinkhorn  robust last     tbptt |  28/ 26% |    3%  |  13.2 | 
+  laplacian plain  terminal decay |  27/ 28% |    4%  |   8.6 | 
+  sinkhorn  plain  last     tbptt |  26/ 28% |    2%  |  20.1 | 
+  sinkhorn  plain  terminal tbptt |  26/ 30% |   10%  |  11.4 | YES
+  laplacian robust discount tbptt |  26/ 24% |    1%  |  17.0 | 
+  matching  plain  terminal decay |  25/ 26% |    7%  |   9.2 | YES
+  sinkhorn  plain  last     decay |  25/ 27% |    2%  |  31.2 | 
+  sinkhorn  robust discount tbptt |  25/ 24% |    0%  |  14.3 | 
+  matching  robust last     tbptt |  24/ 24% |    2%  |  24.3 | 
+  laplacian plain  last     decay |  24/ 27% |    8%  |  20.8 | 
+  matching  plain  terminal tbptt |  23/ 25% |    4%  |   8.1 | YES
+  matching  robust discount decay |  22/ 22% |    0%  |  18.8 | 
+  sinkhorn  robust discount decay |  22/ 23% |    0%  |  21.1 | 
+  laplacian robust last     decay |  21/ 23% |    0%  |  30.1 | 
+  matching  robust last     decay |  21/ 23% |    0%  |  26.7 | 
+  sinkhorn  robust last     decay |  20/ 20% |    0%  |  44.0 | 
+  matching  robust discount tbptt |  19/ 23% |    0%  |  20.6 | 
+  laplacian robust discount decay |  19/ 21% |    0%  |  19.2 | 
+  laplacian robust every    tbptt |  18/ 18% |    0%  |  17.5 | 
+  sinkhorn  plain  discount decay |  17/ 19% |    0%  |  27.3 | 
+  sinkhorn  plain  discount tbptt |  17/ 22% |    1%  |  24.7 | 
+  laplacian robust every    decay |  17/ 16% |    0%  |   8.6 | 
+  laplacian plain  discount decay |  17/ 19% |    1%  |  21.1 | 
+  matching  plain  discount tbptt |  16/ 17% |    1%  |  19.6 | 
+  matching  robust every    decay |  16/ 18% |    1%  |  14.9 | YES
+  sinkhorn  robust every    decay |  16/ 19% |    0%  |  19.3 | 
+  sinkhorn  robust every    tbptt |  16/ 18% |    0%  |  22.6 | 
+  matching  robust every    tbptt |  16/ 15% |    0%  |  20.9 | 
+  laplacian plain  discount tbptt |  15/ 18% |    0%  |  20.6 | 
+  matching  plain  discount decay |  15/ 14% |    0%  |  30.1 | YES
+  matching  plain  every    tbptt |  15/ 14% |    0%  |  28.1 | 
+  matching  plain  every    decay |  15/ 15% |    0%  |  31.6 | 
+  laplacian plain  every    tbptt |  14/ 14% |    0%  |  36.7 | 
+  sinkhorn  plain  every    decay |  14/ 14% |    0%  |  31.3 | 
+  sinkhorn  plain  every    tbptt |  14/ 16% |    0%  |  23.9 | 
+  laplacian plain  every    decay |  14/ 13% |    0%  |  22.0 | 

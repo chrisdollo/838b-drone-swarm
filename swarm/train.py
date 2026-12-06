@@ -42,6 +42,13 @@ def evaluate(policy, sets: dict[int, dict], cfg, device) -> dict:
     return out
 
 
+def collision_weight(cfg, it: int) -> float:
+    """Collision weight at iteration `it`: with train.collision_ramp = f > 0 it rises linearly from 0 to
+    loss.w_collision over the first f * iters iterations, then stays there."""
+    ramp = getattr(cfg.train, "collision_ramp", 0.0) * cfg.train.iters
+    return cfg.loss.w_collision * (min(1.0, it / ramp) if ramp > 0 else 1.0)
+
+
 def train(cfg, seed: int, out_dir: Path, log_every: int = 50, resume: bool = False) -> dict:
     """resume=True: save the full training state to out_dir/last.pt every 10 validation checks,
     and continue from it if it exists."""
@@ -74,7 +81,7 @@ def train(cfg, seed: int, out_dir: Path, log_every: int = 50, resume: bool = Fal
             v = evaluate(policy, val, cfg, device)
             policy.train()
             log["val"].append(dict(it=it, **{str(k): x for k, x in v.items()}))
-            if v["mean"]["coverage"] > best:
+            if v["mean"]["coverage"] > best and it >= getattr(cfg.train, "best_after", 0):
                 best = v["mean"]["coverage"]
                 torch.save(dict(state_dict=policy.state_dict(), it=it, val=v, policy=vars(cfg.policy)), out_dir / "best.pt")
             if v["mean"]["coverage"] > ref + min_delta:
@@ -98,7 +105,9 @@ def train(cfg, seed: int, out_dir: Path, log_every: int = 50, resume: bool = Fal
         goals = batch["goals"].to(device)
         tr = rollout(initial_state(batch["start"].to(device)), controller(policy, goals, cfg.policy), cfg.sim,
                      grad_decay=decay, tbptt=getattr(cfg.train, "tbptt", 0))
-        loss, parts = flight_loss(tr, goals, cfg.loss, cfg.sim.dt)
+        w_coll = collision_weight(cfg, it)
+        loss, parts = flight_loss(tr, goals, cfg.loss, cfg.sim.dt, w_collision=w_coll)
+        parts["w_collision"] = w_coll
         opt.zero_grad()
         loss.backward()
         clip = getattr(cfg.train, "grad_clip", 0.0)
@@ -112,6 +121,7 @@ def train(cfg, seed: int, out_dir: Path, log_every: int = 50, resume: bool = Fal
             print(f"[seed {seed}] it {it:5d}  loss {loss.item():.4f}  shape {parts['shape']:.4f}  "
                   f"grad {gnorm:.2e}  N={batch['n']:2d} {batch['family'][0]}", flush=True)
 
+    torch.save(dict(state_dict=policy.state_dict(), it=it, policy=vars(cfg.policy)), out_dir / "final.pt")
     log["best_val_coverage"] = best
     log["minutes"] = (time.time() - t0) / 60
     (out_dir / "log.json").write_text(json.dumps(log))

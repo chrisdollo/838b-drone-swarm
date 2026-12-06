@@ -1,0 +1,59 @@
+{
+ "runs": "phase2",
+ "n": 16,
+ "k_neighbors": 8,
+ "k_goals": 16,
+ "best_it": 35300,
+ "val": {
+  "coverage": 0.6921875,
+  "final_error": 0.08491672575473785,
+  "collisions": 25.29,
+  "formed": 0.155,
+  "time_to_form": 4.3500000000000005
+ },
+ "test": {
+  "coverage": 0.6635869565217392,
+  "final_error": 0.09258636087179184,
+  "collisions": 32.45217391304348,
+  "formed": 0.09565217391304348,
+  "time_to_form": 4.0
+ },
+ "test_chars": {
+  "coverage": 0.8125,
+  "final_error": 0.0640655979514122,
+  "collisions": 68.1,
+  "formed": 0.125,
+  "time_to_form": 3.95
+ },
+ "test_shapes": {
+  "coverage": 0.5841666666666666,
+  "final_error": 0.10779744386672974,
+  "collisions": 13.44,
+  "formed": 0.08,
+  "time_to_form": 4.0
+ },
+ "test_by_item": {
+  "A": 0.7875,
+  "G": 0.75,
+  "I": 0.7875,
+  "J": 0.775,
+  "L": 0.8875,
+  "P": 0.825,
+  "1": 0.8375,
+  "2": 0.85,
+  "heart": 0.575,
+  "star": 0.6425,
+  "hexagon": 0.535
+ },
+ "gifs": [
+  "val_circle.gif",
+  "val_spiral.gif",
+  "val_C.gif",
+  "val_D.gif",
+  "test_best_J.gif",
+  "test_best_2.gif",
+  "test_best_L.gif",
+  "test_worst_hexagon.gif",
+  "test_worst_A.gif"
+ ]
+}
