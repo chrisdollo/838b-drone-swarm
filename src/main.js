@@ -10,7 +10,8 @@ import { Drone } from "./drone.js";
 
 const ALT = 1.0;
 const [policy, presets] = await Promise.all([
-  fetch("assets/policy.json").then((r) => r.json()),
+  // ?policy=phase2 loads assets/policy_phase2.json (export_demo.py --name phase2), e.g. to compare with the default
+  fetch(new URLSearchParams(location.search).get("policy") ? `assets/policy_${new URLSearchParams(location.search).get("policy")}.json` : "assets/policy.json").then((r) => r.json()),
   fetch("assets/presets.json").then((r) => r.json()),
 ]);
 const N = policy.n_train, DT = policy.dt;
@@ -104,6 +105,7 @@ function setGoals(newGoals, strokes, label, heldOut) {
   }
   targetTime = 0;
   formedFor = 0;
+  resetContacts();
   $("hud-target").textContent = label + (heldOut ? "  (not seen in training)" : "");
 }
 
@@ -137,10 +139,11 @@ function newSwarm() {
     hit.userData.drone = drone;
     drone.group.add(hit);
     scene.add(drone.group);
-    drones.push({ drone, pos: [...p], vel: [0, 0], prev: [...p], acc: [0, 0] });
+    drones.push({ drone, id: nextId++, pos: [...p], vel: [0, 0], prev: [...p], acc: [0, 0], nn: Infinity });
   });
   targetTime = 0;
   formedFor = 0;
+  resetContacts();
 }
 
 function knockOut(entry) {
@@ -150,7 +153,12 @@ function knockOut(entry) {
 }
 
 // ---------------------------------------------------------------- simulation
+const CONTACT_R = 0.10;   // m, contact (a Crazyflie is ~0.09-0.10 m across): drones light up red
 let closest = Infinity, closePairs = 0;
+let contacts = 0;         // contact events for the current target: a pair coming closer than CONTACT_R
+let inContact = new Set(); // pairs ("id-id") closer than CONTACT_R at the last step
+let nextId = 0;
+function resetContacts() { contacts = 0; inContact = new Set(); }
 function simStep() {
   if (drones.length) {
     const pos = drones.map((d) => d.pos), vel = drones.map((d) => d.vel);
@@ -163,11 +171,21 @@ function simStep() {
   const cov = coverage(drones.map((d) => d.pos), goals, 0.1);
   covered = cov.covered;
   closest = Infinity; closePairs = 0;
+  const now = new Set();
+  for (const d of drones) d.nn = Infinity;
   for (let i = 0; i < drones.length; i++) for (let j = i + 1; j < drones.length; j++) {
-    const d = Math.hypot(drones[i].pos[0] - drones[j].pos[0], drones[i].pos[1] - drones[j].pos[1]);
+    const a = drones[i], b = drones[j];
+    const d = Math.hypot(a.pos[0] - b.pos[0], a.pos[1] - b.pos[1]);
     closest = Math.min(closest, d);
+    a.nn = Math.min(a.nn, d); b.nn = Math.min(b.nn, d);
     if (d < presets.min_dist) closePairs++;
+    if (d < CONTACT_R) {
+      const key = `${Math.min(a.id, b.id)}-${Math.max(a.id, b.id)}`;
+      if (!inContact.has(key)) contacts++;      // a new contact, not one still going on
+      now.add(key);
+    }
   }
+  inContact = now;
   // spelling: move on once the letter is formed (all live drones on goals) for 1.2 s, or after 9 s
   if (spellQueue.length) {
     formedFor = cov.count >= Math.min(drones.length, goals.length) ? formedFor + DT : 0;
@@ -354,6 +372,8 @@ function updateHud() {
   $("hud-closest").textContent = Number.isFinite(closest) ? `${(closest * 100).toFixed(0)} cm` : "–";
   $("hud-closest").className = closest < 0.1 ? "bad" : "";
   $("hud-close").textContent = closePairs;
+  $("hud-contacts").textContent = contacts;
+  $("hud-contacts").className = contacts ? "bad" : "good";
   $("hud-time").textContent = `${targetTime.toFixed(1)} s`;
 }
 
@@ -375,6 +395,7 @@ function frame() {
   for (const d of drones) {
     const x = d.prev[0] + (d.pos[0] - d.prev[0]) * alpha, y = d.prev[1] + (d.pos[1] - d.prev[1]) * alpha;
     d.drone.fly(x, -y, ALT, d.acc, dtSim, tiltGain, time);
+    d.drone.setAlert(d.nn < CONTACT_R, d.nn < presets.min_dist, dtSim, time);
   }
   for (const w of wrecks) if (w.updateFall(dtSim)) puff(w.group.position);
   effects = effects.filter((e) => {

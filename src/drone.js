@@ -19,6 +19,9 @@ const motorGeo = new THREE.CylinderGeometry(0.0085, 0.0085, 0.014, 16);
 const bladeGeo = new THREE.BoxGeometry(2 * PROP_R, 0.0015, 0.0075);
 const discGeo = new THREE.CircleGeometry(PROP_R, 32);
 const ledGeo = new THREE.SphereGeometry(0.0032, 8, 8);
+const haloGeo = new THREE.TorusGeometry(0.085, 0.006, 8, 48);   // ~0.21 m across after the 1.25x scale
+const CONTACT = new THREE.Color(0xff2d2d), NEAR = new THREE.Color(0xffb020);
+const HOLD = 0.6;             // s, a contact keeps the drone lit this long after it ends (so brief brushes show)
 
 export class Drone {
   constructor(hue) {
@@ -59,6 +62,13 @@ export class Drone {
       parts.push(led);
     }
     for (const p of parts) { p.castShadow = true; this.group.add(p); }
+    // proximity alert: a halo around the drone and a glowing canopy (red = contact, amber = near)
+    this.canopyMat = canopyMat;
+    this.halo = new THREE.Mesh(haloGeo, new THREE.MeshBasicMaterial({ color: CONTACT, transparent: true, opacity: 0, depthWrite: false }));
+    this.halo.rotation.x = Math.PI / 2;
+    this.halo.visible = false;
+    this.group.add(this.halo);
+    this.heat = 0;            // 1 during a contact, fading to 0 over HOLD seconds afterwards
     this.group.traverse((o) => { o.userData.drone = this; });
     this.group.scale.setScalar(1.25);   // ~0.21 m tip to tip: a bit larger than a Crazyflie so it reads on screen
 
@@ -83,6 +93,27 @@ export class Drone {
     this.spinProps(dt, 34 * throttle);
   }
 
+  /** Proximity alert from the nearest other drone: contact (< 10 cm) lights it red, near (< 15 cm) amber. */
+  setAlert(contact, near, dt, time) {
+    this.heat = contact ? 1 : Math.max(0, this.heat - dt / HOLD);
+    const h = this.halo, m = h.material;
+    if (this.heat > 0) {
+      h.visible = true;
+      m.color.copy(CONTACT);
+      m.opacity = 0.95 * this.heat;
+      h.scale.setScalar(1 + 0.12 * Math.sin(time * 25) * this.heat);   // fast pulse while it lasts
+      this.canopyMat.emissive.copy(this.color).lerp(CONTACT, this.heat);
+      this.canopyMat.emissiveIntensity = 0.25 + 1.6 * this.heat;
+    } else {
+      h.visible = near;
+      m.color.copy(NEAR);
+      m.opacity = 0.5;
+      h.scale.setScalar(1);
+      this.canopyMat.emissive.copy(this.color);
+      this.canopyMat.emissiveIntensity = 0.25;
+    }
+  }
+
   spinProps(dt, omega) {
     for (const p of this.props) {
       p.rotation.y += p.userData.dir * omega * this.spin * dt;
@@ -93,6 +124,7 @@ export class Drone {
   /** Knock out: keep the current velocity (sim units), add a jolt, then fall and tumble. */
   knockOut(vel) {
     this.alive = false;
+    this.setAlert(false, false, HOLD, 0);
     this.fall = {
       vel: new THREE.Vector3(vel[0] + (Math.random() - 0.5), 0.6 + Math.random() * 0.5, -vel[1] + (Math.random() - 0.5)),
       omega: new THREE.Vector3((Math.random() - 0.5) * 14, (Math.random() - 0.5) * 8, (Math.random() - 0.5) * 14),

@@ -50,6 +50,10 @@ button.heldout::after { content: ""; position: absolute; top: 3px; right: 3px; w
 #hud > div { display: flex; justify-content: space-between; gap: 16px; padding: 2px 0; }
 #hud .k { color: var(--muted); }
 #hud .target { color: var(--accent); justify-content: flex-start; margin-top: 4px; font-weight: 600; }
+#hud .legend { justify-content: flex-start; align-items: center; gap: 6px; color: var(--muted); font-size: 11px; }
+#hud .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; }
+#hud .dot.red { background: #ff2d2d; box-shadow: 0 0 6px #ff2d2d; }
+#hud .dot.amber { background: #ffb020; margin-left: 6px; }
 .good { color: var(--accent-2); }
 .bad { color: #ff6b6b; }
 
