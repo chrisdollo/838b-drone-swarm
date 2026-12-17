@@ -1,22 +1,45 @@
 // Live demo: the trained policy flies 16 point-mass drones (same simulator as training, dt 0.05 s),
-// drawn as 3D quadrotors. Sim (x, y) maps to three.js (x, -z); drones fly at ALT metres.
+// drawn as 3D quadrotors. Two modes:
+//   3D (default)  a dropdown picks the policy: E2 (Phase 9: depth camera + GRU, the default) or B (Phase 7: relative
+//                 states only, contact term from the start); obstacles optional; sim (x, y, z) -> three.js (x, H + z, -y)
+//   2D (?mode=2d) the Phase 4 policy; sim (x, y) -> three.js (x, ALT, -y), every drone at ALT metres
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import { step, sampleStarts } from "./core/sim.js";
+import { stepReal, newActuator, sampleStarts, dist } from "./core/sim.js";
 import { act } from "./core/policy.js";
+import { actE2, prepareE2, updateYaw, yawToward, zeroHidden, sampleObstacles, surfaceDistance, HEADING, OBSTACLES,
+  CYLINDER } from "./core/depth.js";
 import { sampleGoals, transform, drawingToGoals } from "./core/shapes.js";
 import { coverage } from "./core/hungarian.js";
 import { Drone } from "./drone.js";
 
-const ALT = 1.0;
-const [policy, presets] = await Promise.all([
-  // ?policy=phase2 loads assets/policy_phase2.json (export_demo.py --name phase2), e.g. to compare with the default
-  fetch(new URLSearchParams(location.search).get("policy") ? `assets/policy_${new URLSearchParams(location.search).get("policy")}.json` : "assets/policy.json").then((r) => r.json()),
+const ALT = 1.0;           // 2D: flight altitude
+const H = 2.3;             // 3D: height of the sim origin (the 4 m start cube then spans 0.3-4.3 m)
+const params = new URLSearchParams(location.search);
+const MODE3 = params.get("mode") !== "2d";
+// 3D policies for the dropdown (?policy3d=b picks B at load)
+const POLICIES3D = {
+  e2: { file: "assets/policy_3d_e2.json", label: "E2: depth camera + GRU (Phase 9)" },
+  b: { file: "assets/policy_3d.json", label: "B: relative states only (Phase 7)" },
+};
+const policyCache = {};
+async function loadPolicy(file) {
+  if (!policyCache[file]) policyCache[file] = fetch(file).then((r) => r.json()).then((p) => (p.kind === "e2" ? prepareE2(p) : p));
+  return policyCache[file];
+}
+// ?policy=phase2 loads assets/policy_phase2.json (export_demo.py --name phase2), e.g. to compare with the default
+const CUSTOM = params.get("policy");
+let policyKey = POLICIES3D[params.get("policy3d")] ? params.get("policy3d") : "e2";
+let [policy, presets, presets3] = await Promise.all([
+  loadPolicy(CUSTOM ? `assets/policy_${CUSTOM}.json` : MODE3 ? POLICIES3D[policyKey].file : "assets/policy.json"),
   fetch("assets/presets.json").then((r) => r.json()),
+  MODE3 ? fetch("assets/presets3d.json").then((r) => r.json()) : null,
 ]);
-const N = policy.n_train, DT = policy.dt;
+const N = policy.n_train, DT = policy.dt, D = policy.dim || 2;
+if (MODE3 && D !== 3) throw new Error("3D mode needs a 3D policy (export_demo.py --three-d)");
 const $ = (id) => document.getElementById(id);
-const toWorld = (p, y = ALT) => new THREE.Vector3(p[0], y, -p[1]);
+// sim point -> world; y overrides the height (floor markers)
+const toWorld = (p, y) => new THREE.Vector3(p[0], y ?? (D === 3 ? H + p[2] : ALT), -p[1]);
 
 // ---------------------------------------------------------------- scene
 const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -29,25 +52,27 @@ $("app").appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x0b1020);
-scene.fog = new THREE.Fog(0x0b1020, 9, 22);
+scene.fog = D === 3 ? new THREE.Fog(0x0b1020, 14, 32) : new THREE.Fog(0x0b1020, 9, 22);
 
 const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.02, 100);
-const HOME = { pos: new THREE.Vector3(0.5, 2.9, 4.1), target: new THREE.Vector3(0, 0.45, 0) };
-const TOP = { pos: new THREE.Vector3(0, 7.4, 0.001), target: new THREE.Vector3(0, 0, 0) };
+const HOME = D === 3 ? { pos: new THREE.Vector3(1.6, 4.6, 8.2), target: new THREE.Vector3(0, H - 0.1, 0) }
+  : { pos: new THREE.Vector3(0.5, 2.9, 4.1), target: new THREE.Vector3(0, 0.45, 0) };
+const TOP = D === 3 ? { pos: new THREE.Vector3(0, 13, 0.001), target: new THREE.Vector3(0, 0, 0) }
+  : { pos: new THREE.Vector3(0, 7.4, 0.001), target: new THREE.Vector3(0, 0, 0) };
 camera.position.copy(HOME.pos);
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.target.copy(HOME.target);
 controls.enableDamping = true;
 controls.maxPolarAngle = Math.PI / 2 - 0.05;
 controls.minDistance = 1;
-controls.maxDistance = 14;
+controls.maxDistance = D === 3 ? 22 : 14;
 
 scene.add(new THREE.HemisphereLight(0xb8c7ff, 0x1a1f2e, 0.9));
 const sun = new THREE.DirectionalLight(0xffffff, 2.0);
-sun.position.set(2.5, 7, 3);
+sun.position.set(2.5, D === 3 ? 11 : 7, 3);
 sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048);
-Object.assign(sun.shadow.camera, { left: -4, right: 4, top: 4, bottom: -4, near: 1, far: 20 });
+Object.assign(sun.shadow.camera, { left: -5, right: 5, top: 5, bottom: -5, near: 1, far: 25 });
 sun.shadow.bias = -0.0004;
 scene.add(sun);
 
@@ -59,11 +84,17 @@ scene.add(ground);
 const grid = new THREE.GridHelper(8, 16, 0x2b3554, 0x1c243b);
 grid.position.y = 0.001;
 scene.add(grid);
-{ // start box (4 x 4 m), where drones are spawned
+{ // start box (4 x 4 m, or a 4 m cube in 3D), where drones are spawned
   const h = presets.start_box;
+  const mat = new THREE.LineBasicMaterial({ color: 0x3a4a78, transparent: true, opacity: 0.7 });
+  if (D === 3) {
+    const box = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(2 * h, 2 * h, 2 * h)),
+      new THREE.LineBasicMaterial({ color: 0x3a4a78, transparent: true, opacity: 0.35 }));
+    box.position.set(0, H, 0);
+    scene.add(box);
+  }
   const pts = [[-h, -h], [h, -h], [h, h], [-h, h]].map((p) => toWorld(p, 0.002));
-  scene.add(new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(pts),
-    new THREE.LineBasicMaterial({ color: 0x3a4a78, transparent: true, opacity: 0.7 })));
+  scene.add(new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(pts), mat));
 }
 
 // ---------------------------------------------------------------- state
@@ -72,16 +103,29 @@ let wrecks = [];          // knocked-out Drone objects (falling or on the floor)
 let effects = [];         // landing puffs
 let goals = [], covered = [];
 let paused = false, speed = 1, tiltGain = 2, accum = 0, targetTime = 0;
+// realistic effects (Phase 8), on by default; ?physics=ideal starts with all three off
+const physics = { lag: true, drag: true, gravity: true };
+if (params.get("physics") === "ideal") physics.lag = physics.drag = physics.gravity = false;
 let spellQueue = [], formedFor = 0;
 const goalGroup = new THREE.Group(), outlineGroup = new THREE.Group(), drawGroup = new THREE.Group();
-scene.add(goalGroup, outlineGroup, drawGroup);
+const obstGroup = new THREE.Group();
+scene.add(goalGroup, outlineGroup, drawGroup, obstGroup);
+// 3D: the current target, so it can be redrawn for the drones left after a knock-out (as in Phases 9 and 10)
+let target = null;        // { strokes, minPerStroke, u, label, heldOut }
+let swarmStarts = [];     // start positions of the current swarm (Replay and policy switches fly from them again)
+let freshSwarm = false;   // no step flown yet: headings still to be set toward the goals
+// obstacles (3D): spheres and vertical pillars, placed as in Phase 9 training; ?obstacles=0 starts with none
+let obstaclesOn = MODE3 && params.get("obstacles") !== "0";
+let obstacles = [];       // { c: [x, y, z], r, kind } in sim coordinates
+let obstHits = 0;         // drones touching an obstacle (centre within 5 cm of its surface), counted per event
 
 const ringGeo = new THREE.TorusGeometry(0.06, 0.0045, 8, 40);
 const dotGeo = new THREE.CircleGeometry(0.03, 24);
 const GOAL_OPEN = new THREE.Color(0x4cc9f0), GOAL_DONE = new THREE.Color(0x80ed99);
 
-function setGoals(newGoals, strokes, label, heldOut) {
+function setGoals(newGoals, strokes, label, heldOut, redraw = false) {
   goals = newGoals;
+  if (freshSwarm && goals.length) for (const d of drones) d.yaw = d.prevYaw = yawToward(d.pos, goals);
   covered = goals.map(() => false);
   goalGroup.clear();
   outlineGroup.clear();
@@ -98,15 +142,56 @@ function setGoals(newGoals, strokes, label, heldOut) {
     goalGroup.add(ring, dot, beam);
   }
   for (const st of strokes) {
-    const pts = st.pts.map((p) => toWorld(p, 0.004));
+    const pts = st.pts.map((p) => toWorld(p, D === 3 ? undefined : 0.004));
     const geo = new THREE.BufferGeometry().setFromPoints(pts);
     const mat = new THREE.LineBasicMaterial({ color: 0x4cc9f0, transparent: true, opacity: 0.35 });
     outlineGroup.add(st.closed ? new THREE.LineLoop(geo, mat) : new THREE.Line(geo, mat));
   }
+  if (redraw) return;       // the same target with fewer goals: the flight goes on
   targetTime = 0;
   formedFor = 0;
   resetContacts();
   $("hud-target").textContent = label + (heldOut ? "  (not seen in training)" : "");
+}
+
+/** 3D: sample the current target with one goal per live drone. */
+function targetGoals(n) {
+  return sampleGoals(target.strokes, n, { cornerDeg: presets.corner_deg, minPerStroke: target.minPerStroke,
+    minDist: presets.min_dist, u: target.u });
+}
+
+/** After a knock-out (3D): the same placed shape, redrawn with as many goals as drones left. */
+function redrawForSurvivors() {
+  if (!target || !drones.length) return;
+  const g = targetGoals(drones.length);
+  if (!g) { toast(`'${target.label}' can't be drawn with ${drones.length} drones; keeping ${goals.length} goals`); return; }
+  setGoals(g, target.strokes, target.label, target.heldOut, true);
+}
+
+// ---------------------------------------------------------------- obstacles
+const obstMat = new THREE.MeshStandardMaterial({ color: 0x9a8670, roughness: 0.75, metalness: 0.05,
+  transparent: true, opacity: 0.55, depthWrite: false });
+const PILLAR_TOP = 7;     // m above the floor (pillars are infinite in the simulator)
+
+function drawObstacles() {
+  obstGroup.clear();
+  for (const ob of obstacles) {
+    const m = ob.kind === CYLINDER
+      ? new THREE.Mesh(new THREE.CylinderGeometry(ob.r, ob.r, PILLAR_TOP, 40), obstMat)
+      : new THREE.Mesh(new THREE.SphereGeometry(ob.r, 40, 24), obstMat);
+    if (ob.kind === CYLINDER) m.position.copy(toWorld(ob.c, PILLAR_TOP / 2));
+    else m.position.copy(toWorld(ob.c));
+    m.castShadow = m.receiveShadow = true;
+    obstGroup.add(m);
+  }
+  $("hud-obst").textContent = obstaclesOn ? `${obstacles.length}` : "off";
+}
+
+/** New obstacles between the drones and the goals (Phase 9 generator), if obstacles are on. */
+function rollObstacles() {
+  obstacles = obstaclesOn && drones.length && goals.length
+    ? sampleObstacles(drones.map((d) => d.pos), goals, OBSTACLES) : [];
+  drawObstacles();
 }
 
 function paintGoals() {
@@ -116,30 +201,79 @@ function paintGoals() {
   });
 }
 
+// 3D placement of a target: 2D shapes and characters stand upright facing the start camera (x, y) -> (x, 0, y);
+// 3D wireframes keep z up. "Random orientation" uses a uniformly random rotation instead, as in training and test.
+let randomOrient = false;
+function place3d(strokes, size, flat) {
+  const q = new THREE.Quaternion().random();
+  return strokes.map((st) => ({ closed: st.closed, pts: st.pts.map((p) => {
+    const v = flat ? new THREE.Vector3(p[0], 0, p[1]) : new THREE.Vector3(p[0], p[1], p[2]);
+    if (randomOrient) v.copy(new THREE.Vector3(p[0], p[1], flat ? 0 : p[2]).applyQuaternion(q));
+    return [v.x * size, v.y * size, v.z * size];
+  }) }));
+}
+
+let lastPreset = null;
 function setPreset(kind, name) {
-  const entry = kind === "char" ? presets.chars[name] : presets.shapes[name];
+  const entry = kind === "char" ? presets.chars[name] : kind === "shape3d" ? presets3?.shapes3d[name] : presets.shapes[name];
   if (!entry) { toast(`'${name}' can't be drawn with ${N} drones`); return false; }
-  const size = kind === "char" ? presets.char_size : presets.shape_size;
-  const strokes = transform(entry.strokes, size);
-  const g = sampleGoals(strokes, N, { cornerDeg: presets.corner_deg, minPerStroke: kind === "char" ? 2 : 1, minDist: presets.min_dist });
-  if (!g) { toast(`Couldn't place ${N} goals on '${name}'`); return false; }
-  setGoals(g, strokes, kind === "char" ? `Character ${name}` : name[0].toUpperCase() + name.slice(1), entry.split === "held-out");
+  const size = kind === "char" ? presets.char_size : kind === "shape3d" ? presets3.shape3d_size : presets.shape_size;
+  const strokes = D === 3 ? place3d(entry.strokes, size, kind !== "shape3d") : transform(entry.strokes, size);
+  const n = D === 3 && drones.length ? drones.length : N;      // 3D: one goal per live drone
+  const u = Math.random(), minPerStroke = kind === "char" ? 2 : 1;
+  const g = sampleGoals(strokes, n, { cornerDeg: presets.corner_deg, minPerStroke, minDist: presets.min_dist, u });
+  if (!g) { toast(`Couldn't place ${n} goals on '${name}'`); return false; }
+  lastPreset = [kind, name];
+  const pretty = name.replace("3d", " 3D").replace("_", " ");
+  const label = kind === "char" ? `Character ${name}` : pretty[0].toUpperCase() + pretty.slice(1);
+  target = { strokes, minPerStroke, u, label, heldOut: entry.split === "held-out" };
+  setGoals(g, strokes, label, entry.split === "held-out");
+  if (D === 3) rollObstacles();
   document.querySelectorAll(".buttons button").forEach((b) => b.classList.toggle("active", b.dataset.key === `${kind}:${name}`));
   return true;
 }
 
+/** New random starts (and, in 3D, new obstacles for them). */
 function newSwarm() {
+  spawn(sampleStarts(N, presets.start_box, presets.min_dist, Math.random, D));
+  if (D === 3 && target) {           // the full target again if drones were knocked out
+    const g = targetGoals(N);
+    if (g) setGoals(g, target.strokes, target.label, target.heldOut);
+    rollObstacles();
+  }
+}
+
+/** 3D: fly again from the same starts, target and obstacles (after a policy switch, or Replay). */
+function replay() {
+  if (!swarmStarts.length) return;
+  spawn(swarmStarts);
+  if (target) {
+    const g = targetGoals(N);
+    if (g) setGoals(g, target.strokes, target.label, target.heldOut);
+  }
+  // obstacles placed for later positions (a target picked mid-flight) may sit on a start or a goal: drop those
+  obstacles = obstacles.filter((ob) => swarmStarts.every((p) => surfaceDistance(p, [ob]) >= OBSTACLES.start_clearance)
+    && goals.every((p) => surfaceDistance(p, [ob]) >= OBSTACLES.goal_clearance));
+  drawObstacles();
+}
+
+function spawn(starts) {
   for (const d of drones) scene.remove(d.drone.group);
   for (const w of wrecks) scene.remove(w.group);
   drones = []; wrecks = [];
-  sampleStarts(N, presets.start_box, presets.min_dist).forEach((p, i) => {
+  swarmStarts = starts.map((p) => [...p]);
+  freshSwarm = true;
+  starts.forEach((p, i) => {
     const drone = new Drone(i / N);
     const hit = new THREE.Mesh(new THREE.SphereGeometry(0.1, 8, 8),
       new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false, colorWrite: false }));
     hit.userData.drone = drone;
     drone.group.add(hit);
     scene.add(drone.group);
-    drones.push({ drone, id: nextId++, pos: [...p], vel: [0, 0], prev: [...p], acc: [0, 0], nn: Infinity });
+    const yaw = goals.length && D === 3 ? yawToward(p, goals) : 0;
+    drones.push({ drone, id: nextId++, pos: [...p], vel: p.map(() => 0), prev: [...p], acc: p.map(() => 0), nn: Infinity,
+      act: newActuator(), prevZ: 0, yaw, prevYaw: yaw, h: policy.kind === "e2" ? zeroHidden(policy) : null,
+      obstHit: false });
   });
   targetTime = 0;
   formedFor = 0;
@@ -150,6 +284,7 @@ function knockOut(entry) {
   drones = drones.filter((d) => d !== entry);
   entry.drone.knockOut(entry.vel);
   wrecks.push(entry.drone);
+  if (D === 3) redrawForSurvivors();
 }
 
 // ---------------------------------------------------------------- simulation
@@ -158,14 +293,27 @@ let closest = Infinity, closePairs = 0;
 let contacts = 0;         // contact events for the current target: a pair coming closer than CONTACT_R
 let inContact = new Set(); // pairs ("id-id") closer than CONTACT_R at the last step
 let nextId = 0;
-function resetContacts() { contacts = 0; inContact = new Set(); }
+function resetContacts() { contacts = 0; inContact = new Set(); obstHits = 0; }
 function simStep() {
+  freshSwarm = false;
   if (drones.length) {
     const pos = drones.map((d) => d.pos), vel = drones.map((d) => d.vel);
-    drones.forEach((d) => { d.prev = [...d.pos]; });
-    const cmd = act(policy, pos, vel, goals);
-    const acc = step(pos, vel, cmd, DT, policy.a_max);
+    drones.forEach((d) => { d.prev = [...d.pos]; d.prevZ = d.act.z; d.prevYaw = d.yaw; });
+    let cmd;
+    if (policy.kind === "e2") {
+      const out = actE2(policy, pos, vel, drones.map((d) => d.yaw), drones.map((d) => d.h), goals, obstacles);
+      cmd = out.cmd;
+      drones.forEach((d, i) => { d.h = out.hs[i]; });
+    } else cmd = act(policy, pos, vel, goals);
+    const acc = stepReal(pos, vel, drones.map((d) => d.act), cmd, DT, policy.a_max, physics);
     drones.forEach((d, i) => { d.acc = acc[i]; });
+    // heading (the depth camera's direction) follows the horizontal velocity, as in training; drawn for B too
+    if (D === 3) for (const d of drones) d.yaw = updateYaw(d.yaw, d.vel, DT, HEADING);
+    for (const d of drones) {
+      const hit = obstacles.length > 0 && surfaceDistance(d.pos, obstacles) < OBSTACLES.contact_radius;
+      if (hit && !d.obstHit) obstHits++;
+      d.obstHit = hit;
+    }
   }
   targetTime += DT;
   const cov = coverage(drones.map((d) => d.pos), goals, 0.1);
@@ -175,7 +323,7 @@ function simStep() {
   for (const d of drones) d.nn = Infinity;
   for (let i = 0; i < drones.length; i++) for (let j = i + 1; j < drones.length; j++) {
     const a = drones[i], b = drones[j];
-    const d = Math.hypot(a.pos[0] - b.pos[0], a.pos[1] - b.pos[1]);
+    const d = dist(a.pos, b.pos);
     closest = Math.min(closest, d);
     a.nn = Math.min(a.nn, d); b.nn = Math.min(b.nn, d);
     if (d < presets.min_dist) closePairs++;
@@ -312,6 +460,57 @@ $("spell-form").onsubmit = (ev) => {
   nextLetter();
   $("spell-input").blur();
 };
+if (D === 3) {
+  for (const [name, e] of Object.entries(presets3.shapes3d)) {
+    const b = document.createElement("button");
+    const pretty = name.replace("3d", " 3D").replace("_", " ");
+    b.textContent = pretty[0].toUpperCase() + pretty.slice(1);
+    b.dataset.key = `shape3d:${name}`;
+    if (e.split === "held-out") { b.classList.add("heldout"); b.title = "Not seen in training"; }
+    b.onclick = () => { spellQueue = []; setPreset("shape3d", name); };
+    $("shape3d-buttons").appendChild(b);
+  }
+  $("shape3d-section").hidden = false;
+  $("draw-section").hidden = true;          // drawing is on the floor plane: 2D mode only
+  $("orient").onclick = () => {
+    randomOrient = !randomOrient;
+    $("orient").classList.toggle("active", randomOrient);
+    $("orient").textContent = randomOrient ? "Orientation: random" : "Orientation: upright";
+    if (lastPreset && !spellQueue.length) setPreset(...lastPreset);
+  };
+  $("orient-new").onclick = () => { if (lastPreset && !spellQueue.length) setPreset(...lastPreset); };
+}
+$("mode-link").href = MODE3 ? "?mode=2d" : "?";
+$("mode-link").textContent = MODE3 ? "Switch to 2D (Phase 4 policy)" : "Switch to 3D";
+if (MODE3) {
+  $("knock-hint").textContent = "Or click any drone. The shape is redrawn with one goal per drone left, as in training (Phases 9 and 10).";
+  $("replay").hidden = false;
+  $("replay").onclick = replay;
+  $("obstacle-section").hidden = false;
+  $("hud-obst-row").hidden = $("hud-obsthits-row").hidden = false;
+  const paintObst = () => {
+    $("obst-toggle").classList.toggle("active", obstaclesOn);
+    $("obst-toggle").textContent = `Obstacles: ${obstaclesOn ? "on" : "off"}`;
+    $("obst-new").disabled = !obstaclesOn;
+  };
+  $("obst-toggle").onclick = () => { obstaclesOn = !obstaclesOn; paintObst(); rollObstacles(); };
+  $("obst-new").onclick = rollObstacles;
+  paintObst();
+}
+if (MODE3 && !CUSTOM) {
+  const sel = $("policy-select");
+  for (const [k, p] of Object.entries(POLICIES3D)) sel.add(new Option(p.label, k, false, k === policyKey));
+  sel.hidden = false;
+  sel.onchange = async () => {
+    sel.disabled = true;
+    try {
+      policyKey = sel.value;
+      policy = await loadPolicy(POLICIES3D[policyKey].file);
+      showPolicy();
+      replay();                     // same starts, target and obstacles: a fair comparison
+    } finally { sel.disabled = false; sel.blur(); }
+  };
+}
 $("draw-toggle").onclick = () => setDrawing(!drawing);
 $("draw-clear").onclick = () => { rawStrokes = []; redrawSketch(); };
 $("draw-fly").onclick = flyDrawing;
@@ -323,13 +522,19 @@ $("view").onclick = () => {
   flyCamera(top ? TOP : HOME);
   $("view").textContent = top ? "3D view" : "Top view";
 };
+for (const k of ["lag", "drag", "gravity"]) {
+  const b = $(`fx-${k}`);
+  const paint = () => { b.classList.toggle("active", physics[k]); b.textContent = `${k[0].toUpperCase() + k.slice(1)}: ${physics[k] ? "on" : "off"}`; };
+  b.onclick = () => { physics[k] = !physics[k]; paint(); };
+  paint();
+}
 $("speed").oninput = (e) => { speed = +e.target.value; $("speed-val").textContent = `${speed}×`; };
 $("tilt").oninput = (e) => { tiltGain = +e.target.value; $("tilt-val").textContent = `${tiltGain}×`; };
 function togglePause() { paused = !paused; $("pause").textContent = paused ? "Play" : "Pause"; }
 window.addEventListener("keydown", (e) => {
   if (e.target.tagName === "INPUT") return;
   if (e.code === "Space") { e.preventDefault(); togglePause(); }
-  else if (e.key === "d" || e.key === "D") setDrawing(!drawing);
+  else if ((e.key === "d" || e.key === "D") && D === 2) setDrawing(!drawing);
   else if (e.key === "k" || e.key === "K") $("knock-random").click();
   else if (e.key === "r" || e.key === "R") newSwarm();
   else if (e.key === "Enter" && drawing && rawStrokes.length) flyDrawing();
@@ -374,6 +579,8 @@ function updateHud() {
   $("hud-close").textContent = closePairs;
   $("hud-contacts").textContent = contacts;
   $("hud-contacts").className = contacts ? "bad" : "good";
+  $("hud-obsthits").textContent = obstHits;
+  $("hud-obsthits").className = obstHits ? "bad" : "good";
   $("hud-time").textContent = `${targetTime.toFixed(1)} s`;
 }
 
@@ -393,9 +600,11 @@ function frame() {
   }
   const alpha = paused ? 1 : Math.min(1, accum / DT);
   for (const d of drones) {
-    const x = d.prev[0] + (d.pos[0] - d.prev[0]) * alpha, y = d.prev[1] + (d.pos[1] - d.prev[1]) * alpha;
-    d.drone.fly(x, -y, ALT, d.acc, dtSim, tiltGain, time);
-    d.drone.setAlert(d.nn < CONTACT_R, d.nn < presets.min_dist, dtSim, time);
+    const p = d.pos.map((v, k) => d.prev[k] + (v - d.prev[k]) * alpha);
+    const dy = Math.atan2(Math.sin(d.yaw - d.prevYaw), Math.cos(d.yaw - d.prevYaw));    // shortest turn
+    d.drone.fly(p[0], -p[1], D === 3 ? H + p[2] : ALT + d.prevZ + (d.act.z - d.prevZ) * alpha, d.acc, dtSim, tiltGain,
+      time, d.prevYaw + dy * alpha);
+    d.drone.setAlert(d.nn < CONTACT_R || d.obstHit, d.nn < presets.min_dist, dtSim, time);
   }
   for (const w of wrecks) if (w.updateFall(dtSim)) puff(w.group.position);
   effects = effects.filter((e) => {
@@ -412,14 +621,17 @@ function frame() {
   requestAnimationFrame(frame);
 }
 
-$("policy-label").textContent = `policy: ${policy.source} (it ${policy.iteration}` +
-  (policy.val_coverage != null ? `, val ${(policy.val_coverage * 100).toFixed(1)}%)` : ")");
+function showPolicy() {
+  $("policy-label").textContent = `policy: ${policy.source} (it ${policy.iteration}` +
+    (policy.val_coverage != null ? `, val ${(policy.val_coverage * 100).toFixed(1)}%)` : ")");
+}
+showPolicy();
 newSwarm();
-setPreset("shape", "circle");
-// ?t=8 starts 8 s into the flight (handy for screenshots); ?shape=star or ?char=A picks the target
-const params = new URLSearchParams(location.search);
+if (D === 3) setPreset("shape3d", "cube"); else setPreset("shape", "circle");
+// ?t=8 starts 8 s into the flight (handy for screenshots); ?shape=star, ?shape3d=helix or ?char=A picks the target
 if (params.get("char")) setPreset("char", params.get("char").toUpperCase());
 else if (params.get("shape")) setPreset("shape", params.get("shape"));
+else if (params.get("shape3d") && D === 3) setPreset("shape3d", params.get("shape3d"));
 for (let k = 0; k < Math.round(+(params.get("t") || 0) / DT); k++) simStep();
 paintGoals();
 frame();
