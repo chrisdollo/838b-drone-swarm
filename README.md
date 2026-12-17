@@ -20,7 +20,7 @@ Every drone in a swarm (2D, and 3D in an extra experiment) runs the same small n
 | Metrics | Goal coverage (a matched drone within 10 cm), formed scenes, time to form, collisions (pair-steps < 15 cm), contact (scenes where a pair gets closer than 10 cm), closest pair, effort |
 | Results | Phase 2: 99.6% validation / 99.9% test coverage, but drones touch (< 10 cm) in about half of the scenes. Phase 4 (fine-tuned, in the demo): 98.9% test coverage with 0.9% contact; 99.3% coverage with 3.1% contact on the extended set. Phase 7 (3D): fine-tuned 99.2% test coverage with 5.3% contact; trained with the contact term from the start 98.1% with 2.6% contact |
 | Baselines | Hungarian assignment + PD (centralized: every drone is told its goal; 100% coverage, the upper bound); Reynolds-style rules + goal attraction (decentralized; 97.1% coverage on the extended set). A PPO policy is implemented (`swarm/ppo.py`), not yet trained |
-| Demo | Browser demo ([demo/](demo/)): simulator and MLP in JavaScript, weights from JSON. Opens in 3D with the Phase 7 policy (3D wireframes, upright or randomly rotated letters and shapes); `?mode=2d` shows the Phase 4 policy with freehand drawing. Lag, drag and gravity (Phase 8 values) are on by default, each with a toggle. Drones light up on contact; clicking a drone knocks it out |
+| Demo | Browser demo ([demo/](demo/)): simulator and network in JavaScript, weights from JSON. The best policy, E2b (Phase 9, depth camera + GRU), flies 16 drones with lag, drag and gravity on (Phase 8 values). Knock out 1 or 3 drones (or click one): the survivors redraw the same shape and the HUD times the re-formation. Shapes are 3D wireframes or upright or randomly rotated letters and shapes. The earlier version (policy dropdown, obstacles, 2D mode) is at commit `f1b623e` |
 
 The full plan is in [docs/plan.txt](docs/plan.txt).
 
@@ -32,7 +32,7 @@ The full plan is in [docs/plan.txt](docs/plan.txt).
 | 2 | Shared decentralized policy at N = 16 | ≥ 95% validation coverage at N = 16; test results recorded | ✅ Done, see [docs/phase2.md](docs/phase2.md) |
 | 3 | Baselines | One metrics table compares all methods | 🟡 Classical baselines done (Hungarian + PD, Reynolds rules), see [docs/phase3.md](docs/phase3.md); PPO written and tested, not trained yet |
 | 4 | Collision reduction | ≥ 95% of validation scenes with no pair closer than 10 cm, at validation coverage ≥ 98.6%; test results recorded; chosen policy checked in Crazyflow | ✅ Done, see [docs/phase4.md](docs/phase4.md): 99.8% validation coverage, 97% of scenes contact-free; 99.1% test coverage in Crazyflow |
-| 5 | Web demo | Runs live in the browser | ✅ Done, see [demo/](demo/): 3D (Phase 7 policy) by default, 2D (Phase 4 policy) with `?mode=2d` |
+| 5 | Web demo | Runs live in the browser | ✅ Done, see [demo/](demo/): E2b (Phase 9) with knock-outs, lag, drag and gravity |
 | 6 | Report + presentation | Write-up, figures, GIFs | |
 | 7 | Extra experiment: 3D | The same recipe forms 3D shapes; test results recorded | ✅ Done, see [docs/phase7.md](docs/phase7.md): 99.2% test coverage with 5.3% contact (fine-tuned), 98.1% with 2.6% (contact term from the start) |
 | 8 | Realistic dynamics | The demo policies tested with lag, drag and gravity (values from Back to Newton's Laws and the Crazyflie) and in Crazyflow | ✅ Done, see [docs/phase8.md](docs/phase8.md): coverage within 2 points everywhere; lag alone raises contact to 26–35%, drag cancels most of it; Crazyflow 99.1% (2D) / 97.9% (3D) |
