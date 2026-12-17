@@ -259,3 +259,169 @@ def test_collision_ramp():
     cfg = load_config(**{"train.collision_ramp": 0.5, "train.iters": 100, "loss.w_collision": 100.0})
     assert [collision_weight(cfg, i) for i in (0, 25, 50, 99)] == [0.0, 50.0, 100.0, 100.0]
     assert collision_weight(load_config(), 0) == load_config().loss.w_collision
+
+
+# ---------------------------------------------------------------- Phase 3: PPO baseline (2026-12-06)
+
+def test_ppo_rewards_sum_to_minus_T_times_flight_loss():
+    from types import SimpleNamespace
+    from swarm.losses import flight_loss
+    from swarm.ppo import step_rewards
+    from swarm.sim import initial_state, rollout
+    torch.manual_seed(0)
+    sc = scene(6)
+    tr = rollout(initial_state(sc["start"]), lambda s, t: torch.randn_like(s.pos), CFG.sim, steps=20)
+    loss, _ = flight_loss(tr, sc["goals"], CFG.loss, CFG.sim.dt)
+    cfg = SimpleNamespace(loss=CFG.loss, sim=CFG.sim)
+    r = step_rewards(tr.pos, tr.vel, tr.acc, sc["goals"], cfg)
+    assert r.shape == (sc["start"].shape[0], 20)
+    assert torch.allclose(r.sum(1).mean(), -20 * loss, rtol=1e-4)
+
+
+def test_ppo_trains_two_iterations_and_resumes(tmp_path):
+    from swarm.config import load_config
+    from swarm.policy import load_policy
+    from swarm.ppo import train as ppo_train
+    over = {"ppo.device": "cpu", "ppo.max_flights": 64, "ppo.val_every": 1, "ppo.ckpt_every": 1,
+            "train.batch": 4, "ppo.scenes_per_iter": 4, "sim.steps": 10, "data.val_per_n": 4}
+    cfg = load_config(**over)
+    import swarm.ppo as ppo
+    small = {16: {k: (v[:4] if hasattr(v, "__len__") else v) for k, v in
+                  __import__("swarm.dataset", fromlist=["load_or_build"]).load_or_build("val", load_config())[16].items()}}
+    ppo.load_or_build = lambda name, c: small
+    cfg.ppo.max_flights = 8                                          # 2 iterations
+    log = ppo_train(cfg, 0, tmp_path)
+    assert len(log["train"]) == 2 and (tmp_path / "best.pt").exists() and (tmp_path / "last.pt").exists()
+    cfg.ppo.max_flights = 12                                         # one more, from last.pt
+    log = ppo_train(cfg, 0, tmp_path, resume=True)
+    assert len(log["train"]) == 3
+    assert load_policy(tmp_path, load_config()) is not None          # best.pt is a plain Policy
+
+
+# ---------------------------------------------------------------- Phase 4: closest-approach fine-tuning (2026-12-11)
+
+def test_closest_approach_penalty_counts_each_pair_once_at_its_closest():
+    from swarm.losses import closest_approach_penalty
+    far = torch.tensor([[2.0, 0.0]]).expand(5, 1, 2)
+    gap = torch.tensor([0.3, 0.2, 0.05, 0.2, 0.3])                  # pair (0, 1) closest at 0.05 m, once
+    pair = torch.stack([torch.zeros(5, 2), torch.stack([gap, torch.zeros(5)], -1)], 1)
+    pos = torch.cat([pair, far], 1)[None]                             # [1, T=5, N=3, 2]
+    pen = closest_approach_penalty(pos, 0.12)
+    assert pen.shape == (1,) and pen.item() == pytest.approx((0.12 - 0.05) ** 2, rel=1e-3)
+    assert closest_approach_penalty(pos, 0.04).item() == 0
+    longer = torch.cat([pos, pos[:, 2:3].expand(1, 20, 3, 2)], 1)    # same closest distance held for 20 more steps
+    assert closest_approach_penalty(longer, 0.12).item() == pytest.approx(pen.item(), rel=1e-3)
+
+
+def test_contact_term_off_by_default_and_adds_to_loss():
+    from types import SimpleNamespace
+    sc = scene(6)
+    tr = rollout(initial_state(sc["start"]), lambda s, t: torch.zeros_like(s.pos), CFG.sim, steps=5)
+    base, parts = flight_loss(tr, sc["goals"], CFG.loss, CFG.sim.dt)
+    assert "contact" not in parts
+    lcfg = SimpleNamespace(**{**vars(CFG.loss), "w_contact": 10.0, "d_safe": 10.0})   # every pair inside d_safe
+    total, parts = flight_loss(tr, sc["goals"], lcfg, CFG.sim.dt)
+    assert parts["contact"] > 0 and total.item() == pytest.approx(base.item() + 10 * parts["contact"], rel=1e-4)
+
+
+def test_metrics_closest_and_contact():
+    from swarm.metrics import summarize
+    goals = np.array([[0, 0], [1, 0], [2, 0]], float)
+    near = np.repeat(np.array([[0, 0], [0.05, 0], [2, 0]], float)[None], 5, 0)
+    m = scene_metrics(near, goals, 0.05, CFG.metrics, 0.15)
+    assert m["closest"] == pytest.approx(0.05)
+    s = summarize({k: np.array([v, w]) for (k, v), w in
+                   zip(m.items(), scene_metrics(np.repeat(goals[None], 5, 0), goals, 0.05, CFG.metrics, 0.15).values())})
+    assert s["contact"] == 0.5
+
+
+def test_selection_by_contact_needs_the_coverage_floor():
+    from swarm.train import selection_score
+    cfg = load_config(**{"train.select": "contact", "train.select_min_coverage": 0.986})
+    v = lambda cov, con: {"mean": {"coverage": cov, "contact": con}}
+    assert selection_score(cfg, v(0.99, 0.10)) > selection_score(cfg, v(0.996, 0.50))   # fewer contacts wins
+    assert selection_score(cfg, v(0.99, 0.30)) > selection_score(cfg, v(0.98, 0.00))    # below the floor loses
+    assert selection_score(load_config(), v(0.99, 0.0)) < selection_score(load_config(), v(0.995, 0.9))
+
+
+def test_new_families_draw_at_n16_with_spacing():
+    from swarm.dataset import sample_shape_goals
+    from swarm.shapes import NEW_FAMILIES
+    rng = np.random.default_rng(0)
+    for fam in NEW_FAMILIES:
+        g = sample_shape_goals(fam, 16, rng, CFG.data, CFG.loss.d_min)
+        d = np.linalg.norm(g[:, None] - g[None], axis=-1)[np.triu_indices(16, 1)]
+        assert g.shape == (16, 2) and d.min() >= CFG.loss.d_min - 1e-9, fam
+
+
+def test_selection_by_coverage_under_contact_limit():
+    from swarm.train import selection_score
+    cfg = load_config(**{"train.select": "coverage_under_contact", "train.select_max_contact": 0.05})
+    v = lambda cov, con: {"mean": {"coverage": cov, "contact": con}}
+    assert selection_score(cfg, v(0.997, 0.05)) > selection_score(cfg, v(0.994, 0.01))   # coverage wins under the limit
+    assert selection_score(cfg, v(0.990, 0.05)) > selection_score(cfg, v(0.999, 0.055))  # over the limit loses
+
+
+# ---------------------------------------------------------------- Phase 7: 3D (2026-12-12)
+
+def test_3d_observation_policy_and_gradients():
+    from swarm.observations import obs_size
+    cfg = load_config(**{"sim.dim": 3, "policy.dim": 3})
+    assert obs_size(15, 16, 0.0, 3) == 157 and obs_size(15, 16) == 110
+    from swarm import dataset3d
+    b = dataset3d.train_batch(np.random.default_rng(0), load_config(**{"sim.dim": 3, "policy.dim": 3, "train.batch": 2}))
+    assert b["start"].shape == (2, 16, 3) and b["goals"].shape == (2, 16, 3)
+    pol = make_policy(cfg.policy, cfg.sim.a_max)
+    obs = observe(b["start"], torch.zeros_like(b["start"]), b["goals"], 15, 16, 0.2)
+    assert obs.shape == (2, 16, 157) and pol(obs).shape == (2, 16, 3)
+    tr = rollout(initial_state(b["start"]), controller(pol, b["goals"], cfg.policy), cfg.sim, steps=10)
+    loss, _ = flight_loss(tr, b["goals"], cfg.loss, cfg.sim.dt)
+    loss.backward()
+    assert all(p.grad is not None and p.grad.abs().sum() > 0 for p in pol.parameters())
+
+
+def test_3d_families_draw_and_split_is_disjoint():
+    from swarm.dataset import char_split
+    from swarm.dataset3d import sample_goals3d
+    from swarm.shapes3d import TEST_3D, TRAIN_3D
+    cfg = load_config(**{"sim.dim": 3, "policy.dim": 3})
+    rng = np.random.default_rng(0)
+    assert not set(TRAIN_3D) & set(TEST_3D)
+    for kind, lab in [("3d", f) for f in TRAIN_3D + TEST_3D] + [("shape", "heart"), ("char", char_split(cfg, 16)[1][0])]:
+        g = sample_goals3d(kind, lab, 16, rng, cfg)
+        d = np.linalg.norm(g[:, None] - g[None], axis=-1)[np.triu_indices(16, 1)]
+        assert g.shape == (16, 3) and d.min() >= cfg.loss.d_min - 1e-9, lab
+
+
+def test_realsim_matches_training_sim_with_effects_off():
+    """swarm.realsim with no lag, drag or gravity and a physics step of dt is the training simulator."""
+    import torch
+    from swarm.config import load_config
+    from swarm.policy import controller, make_policy
+    from swarm.realsim import Effects, fly
+    from swarm.sim import initial_state, rollout
+    cfg = load_config()
+    torch.manual_seed(0)
+    pol = make_policy(cfg.policy, cfg.sim.a_max)
+    pol.pcfg = cfg.policy
+    start, goals = torch.rand(2, 16, 2) * 4 - 2, torch.rand(2, 16, 2) * 2 - 1
+    ref = rollout(initial_state(start), controller(pol, goals, pol.pcfg), cfg.sim, steps=20).pos
+    out = fly(pol, start, goals, Effects(sub=cfg.sim.dt), cfg.sim.a_max, cfg.sim.dt, steps=20)["pos"]
+    assert torch.allclose(out, ref, atol=1e-5)
+
+
+def test_realsim_lag_delays_response():
+    """With the paper's lag, nothing moves during the 1/15 s delay."""
+    import torch
+    from swarm.realsim import Effects, fly
+
+    class Push(torch.nn.Module):
+        def forward(self, obs):
+            return torch.ones(*obs.shape[:-1], 2)
+    pol = Push()
+    pol.pcfg = __import__("swarm.config", fromlist=["load_config"]).load_config().policy
+    start = torch.zeros(1, 2, 2); start[0, 1, 0] = 1.0
+    out = fly(pol, start, torch.zeros(1, 16, 2), Effects(lag=True), steps=1)["pos"]
+    moved = (out[0, 1] - start[0]).norm()
+    free = fly(pol, start, torch.zeros(1, 16, 2), Effects(), steps=1)["pos"]
+    assert moved < (free[0, 1] - start[0]).norm() * 0.2

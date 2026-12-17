@@ -1,9 +1,11 @@
 // Goal-point sampling, ported from swarm/shapes.py ("corners first, then even"), plus helpers that
 // turn a free-hand drawing into strokes the policy can fly (simplify, close, fit to the training size).
-// A stroke is { pts: [[x, y], ...], closed: bool } (closed: the first point is not repeated).
+// A stroke is { pts: [[x, y], ...], closed: bool } (closed: the first point is not repeated); the sampler
+// also works on 3D strokes ([x, y, z] points), as in Phase 7.
 
-const norm = (a) => Math.sqrt(a[0] * a[0] + a[1] * a[1]);   // as numpy's norm (ties between equal edges then break alike)
-const sub = (a, b) => [a[0] - b[0], a[1] - b[1]];
+const norm = (a) => Math.sqrt(a.reduce((s, x) => s + x * x, 0));   // as numpy's norm (ties between equal edges then break alike)
+const sub = (a, b) => a.map((x, k) => x - b[k]);
+const dot = (a, b) => a.reduce((s, x, k) => s + x * b[k], 0);
 
 function cornerIdx(st, cornerDeg) {
   const P = st.pts, K = P.length;
@@ -11,7 +13,7 @@ function cornerIdx(st, cornerDeg) {
   const lo = st.closed ? 0 : 1, hi = st.closed ? K : K - 1;
   for (let i = lo; i < hi; i++) {
     const a = sub(P[i], P[(i - 1 + K) % K]), b = sub(P[(i + 1) % K], P[i]);
-    const cos = (a[0] * b[0] + a[1] * b[1]) / (norm(a) * norm(b));
+    const cos = dot(a, b) / (norm(a) * norm(b));
     if ((Math.acos(Math.max(-1, Math.min(1, cos))) * 180) / Math.PI > cornerDeg) idx.push(i);
   }
   if (!st.closed) return [...new Set([0, K - 1, ...idx])].sort((x, y) => x - y);
@@ -42,7 +44,7 @@ function pointAt(P, cum, s) {
   while (j + 1 < cum.length && cum[j + 1] <= s) j++;
   j = Math.max(0, Math.min(j, P.length - 2));
   const t = (s - cum[j]) / Math.max(cum[j + 1] - cum[j], 1e-12);
-  return [P[j][0] + t * (P[j + 1][0] - P[j][0]), P[j][1] + t * (P[j + 1][1] - P[j][1])];
+  return P[j].map((x, k) => x + t * (P[j + 1][k] - x));
 }
 
 function strokePoints(st, n, corners, u) {

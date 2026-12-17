@@ -1,0 +1,189 @@
+{
+ "hungarian_start_pd": {
+  "params": {
+   "kp": 0.5,
+   "kd": 1.144714242553332
+  },
+  "val": {
+   "coverage": 1.0,
+   "final_error": 0.004429686814546585,
+   "collisions": 0.0,
+   "formed": 1.0,
+   "time_to_form": 4.800000000000001,
+   "effort": 0.012326241470873356,
+   "contact": 0.0,
+   "closest_median": 0.21368655562400818
+  },
+  "test": {
+   "coverage": 1.0,
+   "final_error": 0.004288530442863703,
+   "collisions": 0.6782608695652174,
+   "formed": 1.0,
+   "time_to_form": 4.75,
+   "effort": 0.01142579223960638,
+   "contact": 0.0,
+   "closest_median": 0.22461020946502686
+  },
+  "test_chars": {
+   "coverage": 1.0,
+   "final_error": 0.004550381097942591,
+   "collisions": 1.775,
+   "formed": 1.0,
+   "time_to_form": 4.825000000000001,
+   "effort": 0.012894026935100555,
+   "contact": 0.0,
+   "closest_median": 0.21095484495162964
+  },
+  "test_shapes": {
+   "coverage": 1.0,
+   "final_error": 0.004148876294493675,
+   "collisions": 0.09333333333333334,
+   "formed": 1.0,
+   "time_to_form": 4.75,
+   "effort": 0.010642731562256813,
+   "contact": 0.0,
+   "closest_median": 0.2285134345293045
+  }
+ },
+ "hungarian_every_pd": {
+  "params": {
+   "kp": 0.5,
+   "kd": 1.144714242553332
+  },
+  "val": {
+   "coverage": 1.0,
+   "final_error": 0.004429686814546585,
+   "collisions": 0.0,
+   "formed": 1.0,
+   "time_to_form": 4.800000000000001,
+   "effort": 0.012326241470873356,
+   "contact": 0.0,
+   "closest_median": 0.21368655562400818
+  },
+  "test": {
+   "coverage": 1.0,
+   "final_error": 0.004288530442863703,
+   "collisions": 0.6782608695652174,
+   "formed": 1.0,
+   "time_to_form": 4.75,
+   "effort": 0.01142579223960638,
+   "contact": 0.0,
+   "closest_median": 0.22461020946502686
+  },
+  "test_chars": {
+   "coverage": 1.0,
+   "final_error": 0.004550381097942591,
+   "collisions": 1.775,
+   "formed": 1.0,
+   "time_to_form": 4.825000000000001,
+   "effort": 0.012894026935100555,
+   "contact": 0.0,
+   "closest_median": 0.21095484495162964
+  },
+  "test_shapes": {
+   "coverage": 1.0,
+   "final_error": 0.004148876294493675,
+   "collisions": 0.09333333333333334,
+   "formed": 1.0,
+   "time_to_form": 4.75,
+   "effort": 0.010642731562256813,
+   "contact": 0.0,
+   "closest_median": 0.2285134345293045
+  }
+ },
+ "boids_tuned": {
+  "params": {
+   "max_speed": 1.0,
+   "sep_radius": 0.3,
+   "nb_radius": 0.6,
+   "slow_radius": 0.5,
+   "w_sep": 1.5,
+   "w_align": 0.0,
+   "w_coh": 0.0,
+   "w_goal": 2.0
+  },
+  "val": {
+   "coverage": 0.9725,
+   "final_error": 0.008451949805021286,
+   "collisions": 1.505,
+   "formed": 0.86,
+   "time_to_form": 6.9,
+   "effort": 0.3708683252334595,
+   "contact": 0.035,
+   "closest_median": 0.16983246803283691
+  },
+  "test": {
+   "coverage": 0.9505434782608696,
+   "final_error": 0.010402443818747997,
+   "collisions": 1.6347826086956523,
+   "formed": 0.8695652173913043,
+   "time_to_form": 6.475,
+   "effort": 0.3811052143573761,
+   "contact": 0.043478260869565216,
+   "closest_median": 0.17191652953624725
+  },
+  "test_chars": {
+   "coverage": 0.8671875,
+   "final_error": 0.02680550143122673,
+   "collisions": 2.6,
+   "formed": 0.725,
+   "time_to_form": 6.45,
+   "effort": 0.5255510210990906,
+   "contact": 0.075,
+   "closest_median": 0.17049473524093628
+  },
+  "test_shapes": {
+   "coverage": 0.995,
+   "final_error": 0.0016541470540687442,
+   "collisions": 1.12,
+   "formed": 0.9466666666666667,
+   "time_to_form": 6.65,
+   "effort": 0.304067462682724,
+   "contact": 0.02666666666666667,
+   "closest_median": 0.17245469987392426
+  }
+ },
+ "policy": {
+  "params": "runs/phase2/seed0/best.pt",
+  "val": {
+   "coverage": 0.9959375,
+   "final_error": 0.011584831401705742,
+   "collisions": 17.34,
+   "formed": 0.965,
+   "time_to_form": 3.75,
+   "effort": 0.2784305810928345,
+   "contact": 0.505,
+   "closest_median": 0.09875385463237762
+  },
+  "test": {
+   "coverage": 0.9994565217391305,
+   "final_error": 0.010123943910002708,
+   "collisions": 22.17391304347826,
+   "formed": 0.991304347826087,
+   "time_to_form": 3.7,
+   "effort": 0.26335886120796204,
+   "contact": 0.5478260869565217,
+   "closest_median": 0.08633548021316528
+  },
+  "test_chars": {
+   "coverage": 1.0,
+   "final_error": 0.009953555651009083,
+   "collisions": 42.275,
+   "formed": 1.0,
+   "time_to_form": 3.95,
+   "effort": 0.2807420790195465,
+   "contact": 0.7,
+   "closest_median": 0.04094184562563896
+  },
+  "test_shapes": {
+   "coverage": 0.9991666666666666,
+   "final_error": 0.010214818641543388,
+   "collisions": 11.453333333333333,
+   "formed": 0.9866666666666667,
+   "time_to_form": 3.6500000000000004,
+   "effort": 0.25408780574798584,
+   "contact": 0.4666666666666667,
+   "closest_median": 0.12110286206007004
+  }
+ }
+}

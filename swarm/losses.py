@@ -8,6 +8,7 @@ L = mean_t shape(p_t, goals)                       shape term, uniform over t = 
   + w_acc  * mean |a_t|^2                           smoothness: acceleration
   + w_jerk * mean |(a_t - a_{t-1}) / dt|^2          smoothness: jerk
   + w_stop * mean |v_T|^2                           stop at the end
+  + w_contact * sum_pairs max(0, d_safe - min_t d)^2   closest approach of each pair (Phase 4; 0 = off)
 All terms are averaged over the scenes in the batch.
 """
 
@@ -44,6 +45,16 @@ def collision_penalty(pos: torch.Tensor, d_min: float, kind: str = "squared") ->
     else:
         raise ValueError(f"unknown collision penalty: {kind}")
     return pen.mean((-1, -2))
+
+
+def closest_approach_penalty(pos: torch.Tensor, d_safe: float) -> torch.Tensor:
+    """pos [B, T, N, 2] -> sum over drone pairs of max(0, d_safe - min_t d_ij)^2, per scene [B].
+    Each pair is penalized once, at its closest moment, so a brief near-crash is not diluted by the
+    averaging over steps and pairs of collision_penalty (Phase 4, 2026-12-11)."""
+    N = pos.shape[-2]
+    iu = torch.triu_indices(N, N, 1, device=pos.device)
+    closest = pdist(pos, pos)[..., iu[0], iu[1]].amin(1)            # [B, pairs]
+    return (torch.relu(d_safe - closest) ** 2).sum(-1)
 
 
 def hungarian_distance(p: torch.Tensor, g: torch.Tensor) -> torch.Tensor:
@@ -90,4 +101,8 @@ def flight_loss(traj, goals: torch.Tensor, lcfg, dt: float, w_collision: float |
     parts = dict(shape=shape.mean(), collision=coll.mean(), acc=acc.mean(), jerk=jerk.mean(), stop=stop.mean())
     total = (parts["shape"] + w_coll * parts["collision"] + lcfg.w_acc * parts["acc"]
              + lcfg.w_jerk * parts["jerk"] + lcfg.w_stop * parts["stop"])
+    w_contact = getattr(lcfg, "w_contact", 0.0)
+    if w_contact:
+        parts["contact"] = closest_approach_penalty(pos, lcfg.d_safe).mean()
+        total = total + w_contact * parts["contact"]
     return total, {k: v.item() for k, v in parts.items()}

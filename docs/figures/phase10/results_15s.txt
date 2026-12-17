@@ -1,0 +1,19 @@
+Phase 10: knock-out test set (185 scenes, N = 16, m drones knocked out at 1-6 s, shape redrawn, 15 s flights)
+
+method                              m  coverage  formed  ttf(s)  contact  closest  recovery  late formed
+--------------------------------------------------------------------------------------------------------
+B (no retraining)                   0     98.6%     89%    5.30     2.7%    0.206         -            -
+B (no retraining)                   1     98.4%     91%    6.85     2.7%    0.205      3.45          92%
+B (no retraining)                   2     98.4%     91%    7.33     2.7%    0.209      3.65          92%
+B (no retraining)                   4     98.3%     89%    7.20     2.7%    0.209      3.45          90%
+
+C_finetune best (it 4000)           0     98.3%     89%    5.25     2.2%    0.202         -            -
+C_finetune best (it 4000)           1     98.3%     91%    7.05     2.2%    0.205      3.55          94%
+C_finetune best (it 4000)           2     98.6%     94%    7.10     2.2%    0.207      3.45          94%
+C_finetune best (it 4000)           4     98.6%     92%    7.20     1.6%    0.207      3.40          94%
+
+C_finetune final (it 10000)         0     99.2%     92%    5.60     3.2%    0.202         -            -
+C_finetune final (it 10000)         1     97.5%     91%    6.65     3.2%    0.203      3.30          92%
+C_finetune final (it 10000)         2     98.6%     94%    7.10     3.2%    0.203      3.45          94%
+C_finetune final (it 10000)         4     98.7%     91%    7.10     3.2%    0.204      3.30          98%
+

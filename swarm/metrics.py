@@ -5,6 +5,8 @@ goal coverage   share of goals whose one-to-one matched drone (Hungarian, scorin
 final error     mean distance of each drone to its nearest goal at the end (no assignment)
 collisions      pair-steps: number of (drone pair, step) with distance < d_min, summed over the flight
 time to form    first time (s) from which coverage stays >= form_threshold until the end; nan if never
+closest         smallest distance between two drones during the flight (m)
+contact         (summarize) share of scenes whose closest pair is below contact_radius (0.10 m, a Crazyflie's width)
 """
 
 import numpy as np
@@ -29,7 +31,8 @@ def scene_metrics(pos: np.ndarray, goals: np.ndarray, dt: float, mcfg, d_min: fl
     N = pos.shape[1]
     iu = np.triu_indices(N, 1)
     dd = np.linalg.norm(pos[1:, :, None] - pos[1:, None], axis=-1)[:, iu[0], iu[1]]
-    return dict(coverage=cov_t[-1], final_error=d_goal.mean(), collisions=int((dd < d_min).sum()), time_to_form=t_form)
+    return dict(coverage=cov_t[-1], final_error=d_goal.mean(), collisions=int((dd < d_min).sum()), time_to_form=t_form,
+                closest=float(dd.min()))
 
 
 def batch_metrics(pos, goals, dt: float, mcfg, d_min: float) -> dict:
@@ -39,9 +42,11 @@ def batch_metrics(pos, goals, dt: float, mcfg, d_min: float) -> dict:
     return {k: np.array([r[k] for r in rows]) for k in rows[0]}
 
 
-def summarize(m: dict) -> dict:
-    """Means over scenes; time to form over the scenes that formed, plus the share that formed."""
+def summarize(m: dict, contact_radius: float = 0.10) -> dict:
+    """Means over scenes; time to form over the scenes that formed, plus the share that formed;
+    contact = share of scenes with some pair ever closer than contact_radius; median closest pair."""
     tf = m["time_to_form"]
     return dict(coverage=float(m["coverage"].mean()), final_error=float(m["final_error"].mean()),
                 collisions=float(m["collisions"].mean()), formed=float(np.isfinite(tf).mean()),
-                time_to_form=float(np.nanmedian(tf)) if np.isfinite(tf).any() else float("nan"))
+                time_to_form=float(np.nanmedian(tf)) if np.isfinite(tf).any() else float("nan"),
+                contact=float((m["closest"] < contact_radius).mean()), closest_median=float(np.median(m["closest"])))

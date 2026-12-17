@@ -157,17 +157,53 @@ def build_test(cfg) -> dict[int, dict]:
     return out
 
 
+EXTENDED_GROUPS = ("train_shape", "train_char", "test_shape", "test_char", "new_shape")
+
+
+def build_extended(cfg) -> dict[int, dict]:
+    """Extended test set (decided 2026-12-12), N = 16, seed data.extended_seed, all fresh draws with random size,
+    rotation, offset and start layout: every training shape family x extended_per_family, every training character
+    x extended_per_train_char, held-out shapes x extended_per_family, held-out characters x extended_per_test_char,
+    and the families in shapes.NEW_FAMILIES (never trained or tuned on) x extended_per_family.
+    Adds `group`, one of EXTENDED_GROUPS per scene."""
+    from swarm.shapes import NEW_FAMILIES
+    d = cfg.data
+    rng = np.random.default_rng(d.extended_seed)
+    n = 16
+    train_chars, test_chars = char_split(cfg, n)
+    plan = ([("train_shape", f, "shape", d.extended_per_family) for f in d.shape_train]
+            + [("train_char", c, "char", d.extended_per_train_char) for c in train_chars]
+            + [("test_shape", f, "shape", d.extended_per_family) for f in d.shape_test]
+            + [("test_char", c, "char", d.extended_per_test_char) for c in test_chars]
+            + [("new_shape", f, "shape", d.extended_per_family) for f in NEW_FAMILIES])
+    goals, starts, labels, groups = [], [], [], []
+    for group, lab, kind, k in plan:
+        for _ in range(k):
+            sample = sample_shape_goals if kind == "shape" else sample_char_goals
+            goals.append(sample(lab, n, rng, d, cfg.loss.d_min))
+            starts.append(sample_starts(n, rng, d.start_box, cfg.loss.d_min))
+            labels.append(lab); groups.append(group)
+    out = _stack(goals, starts, labels, n)
+    out["group"] = groups
+    return {n: out}
+
+
 def load_or_build(name: str, cfg) -> dict[int, dict]:
     """data/{name}_n<N...>.pt, built once and reused so every run sees identical scenes.
-    Returns only the N listed in data.{name}_ns (the cache may hold more)."""
-    ns = cfg.data.val_ns if name == "val" else cfg.data.test_ns
-    size = cfg.data.val_per_n if name == "val" else f"{cfg.data.test_per_char}x{cfg.data.test_per_shape}"
+    Returns only the N listed in data.{name}_ns (the cache may hold more). name: val | test | extended."""
+    if name == "extended":
+        ns = [16]
+        size = (f"s{cfg.data.extended_seed}_{cfg.data.extended_per_family}x{cfg.data.extended_per_train_char}"
+                f"x{cfg.data.extended_per_test_char}")
+    else:
+        ns = cfg.data.val_ns if name == "val" else cfg.data.test_ns
+        size = cfg.data.val_per_n if name == "val" else f"{cfg.data.test_per_char}x{cfg.data.test_per_shape}"
     path = DATA / f"{name}_n{'-'.join(map(str, ns))}_{size}.pt"
     if path.exists():
         sets = torch.load(path)
         if all(n in sets for n in ns):
             return {n: sets[n] for n in ns}
     DATA.mkdir(exist_ok=True)
-    sets = build_val(cfg) if name == "val" else build_test(cfg)
+    sets = {"val": build_val, "test": build_test, "extended": build_extended}[name](cfg)
     torch.save(sets, path)
     return sets

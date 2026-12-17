@@ -2,7 +2,7 @@
 
 CMSC 838B (Differentiable Programming) final project, UMD.
 
-Every drone in a 2D swarm runs the same small neural network on what it senses locally and outputs its own acceleration. There is no central controller and no fixed drone-to-goal assignment, so the swarm has to work out who goes where. The policy is trained by backpropagating a formation loss through a differentiable point-mass simulator over the whole flight.
+Every drone in a swarm (2D, and 3D in an extra experiment) runs the same small neural network on what it senses locally and outputs its own acceleration. There is no central controller and no fixed drone-to-goal assignment, so the swarm has to work out who goes where. The policy is trained by backpropagating a formation loss through a differentiable point-mass simulator over the whole flight.
 
 **Framing:** we extend the recipe from *Back to Newton's Laws* (Zhang et al., 2024/2025), which uses point-mass differentiable simulation and temporal gradient decay, from swarm navigation to decentralized swarm **shape formation**.
 
@@ -10,16 +10,17 @@ Every drone in a 2D swarm runs the same small neural network on what it senses l
 
 | | |
 | --- | --- |
-| Swarm size | N = 16 drones, 2D (refocused 2026-12-03; earlier N = 6–24 attempts are archived) |
-| Simulator | Point-mass dynamics in PyTorch, plain Newtonian physics (no drag, no lag), acceleration capped at 2 m/s² |
-| Policy | One shared MLP (2 × 64, SiLU). Inputs: own velocity, relative positions and velocities of all 15 other drones, relative positions of all 16 goal points with a "taken" flag each. Output: acceleration, tanh-capped per axis |
-| Loss | Squared distance to a one-to-one matched goal (Hungarian, recomputed every step, used only in the loss) + collision penalty (weight 100) + acceleration/jerk smoothness + stop term, over the whole 10 s flight |
-| Stability | Backpropagation through the 200-step flight with temporal gradient decay α = 0.92 /s (Back to Newton's Laws), gradient-norm clip 1.0 |
-| Train / test | Train on 9 shape families and 25 characters (random size, rotation, offset); test on held-out characters (A G I J L P 1 2) and shapes (heart, star, hexagon), all seeded |
-| Target | ≥ 95% goal coverage on the N = 16 validation set after 10 s. Phase 2 policy: 99.6% validation, 99.9% test |
-| Metrics | Goal coverage, mean final error, collision count, time to form |
-| Baselines | Hungarian assignment + PD; Reynolds-style rules + goal attraction |
-| Demo | Browser demo: simulator and MLP in JavaScript, weights from JSON, preset or hand-drawn shapes |
+| Swarm size | N = 16 drones, in 2D, and in 3D for the Phase 7 experiment (refocused 2026-12-03; earlier N = 6–24 attempts are archived) |
+| Simulator | Point-mass dynamics in PyTorch, any number of axes, plain Newtonian physics (no drag, no lag, no gravity), dt 0.05 s, acceleration capped at 2 m/s² |
+| Policy | One shared MLP (2 × 64, SiLU). Inputs: own velocity, relative positions and velocities of all 15 other drones, relative positions of all 16 goal points (sorted nearest first) with a "taken" flag each: 110 inputs in 2D, 157 in 3D. Output: acceleration, tanh-capped per axis |
+| Goal assignment | None. Each drone picks again every step from what it sees, so knocked-out drones just leave gaps and the rest keep going. The Hungarian matching exists only inside the loss and the coverage metric |
+| Loss | Squared distance to a one-to-one matched goal (Hungarian, recomputed every step) + collision penalty (< 15 cm, weight 100) + acceleration/jerk smoothness + stop term, over the whole 10 s flight. From Phase 4: + closest-approach term, weight 10, on any pair that gets closer than 12 cm during the flight |
+| Training | Backpropagation through the 200-step flight with temporal gradient decay α = 0.92 /s (Back to Newton's Laws), gradient-norm clip 1.0, Adam with cosine learning rate. Phase 2: 40k iterations. Phase 4: 10k-iteration fine-tune of the Phase 2 policy with the contact term |
+| Train / test | Train on 9 shape families and 25 characters (random size, rotation, offset); test on held-out characters (A G I J L P 1 2) and shapes (heart, star, hexagon), all seeded. Extended test set: 580 scenes, including 10 shape families no method was trained on. 3D: 6 training wireframes (cube, cylinder, helix, …), test on cone, pyramid and prism, plus the 2D content tilted in 3D |
+| Metrics | Goal coverage (a matched drone within 10 cm), formed scenes, time to form, collisions (pair-steps < 15 cm), contact (scenes where a pair gets closer than 10 cm), closest pair, effort |
+| Results | Phase 2: 99.6% validation / 99.9% test coverage, but drones touch (< 10 cm) in about half of the scenes. Phase 4 (fine-tuned, in the demo): 98.9% test coverage with 0.9% contact; 99.3% coverage with 3.1% contact on the extended set. Phase 7 (3D): fine-tuned 99.2% test coverage with 5.3% contact; trained with the contact term from the start 98.1% with 2.6% contact |
+| Baselines | Hungarian assignment + PD (centralized: every drone is told its goal; 100% coverage, the upper bound); Reynolds-style rules + goal attraction (decentralized; 97.1% coverage on the extended set). A PPO policy is implemented (`swarm/ppo.py`), not yet trained |
+| Demo | Browser demo ([demo/](demo/)): simulator and MLP in JavaScript, weights from JSON. Opens in 3D with the Phase 7 policy (3D wireframes, upright or randomly rotated letters and shapes); `?mode=2d` shows the Phase 4 policy with freehand drawing. Lag, drag and gravity (Phase 8 values) are on by default, each with a toggle. Drones light up on contact; clicking a drone knocks it out |
 
 The full plan is in [docs/plan.txt](docs/plan.txt).
 
@@ -29,10 +30,12 @@ The full plan is in [docs/plan.txt](docs/plan.txt).
 | --- | --- | --- | --- |
 | 1 | Differentiable simulator | Hand-set accelerations move drones correctly; gradients flow through a full rollout | ✅ Done, see [docs/phase1.md](docs/phase1.md) |
 | 2 | Shared decentralized policy at N = 16 | ≥ 95% validation coverage at N = 16; test results recorded | ✅ Done, see [docs/phase2.md](docs/phase2.md) |
-| 3 | Baselines | One metrics table compares all methods | |
-| 4 | To be decided | | |
-| 5 | Web demo | Runs live in the browser | |
+| 3 | Baselines | One metrics table compares all methods | 🟡 Classical baselines done (Hungarian + PD, Reynolds rules), see [docs/phase3.md](docs/phase3.md); PPO written and tested, not trained yet |
+| 4 | Collision reduction | ≥ 95% of validation scenes with no pair closer than 10 cm, at validation coverage ≥ 98.6%; test results recorded; chosen policy checked in Crazyflow | ✅ Done, see [docs/phase4.md](docs/phase4.md): 99.8% validation coverage, 97% of scenes contact-free; 99.1% test coverage in Crazyflow |
+| 5 | Web demo | Runs live in the browser | ✅ Done, see [demo/](demo/): 3D (Phase 7 policy) by default, 2D (Phase 4 policy) with `?mode=2d` |
 | 6 | Report + presentation | Write-up, figures, GIFs | |
+| 7 | Extra experiment: 3D | The same recipe forms 3D shapes; test results recorded | ✅ Done, see [docs/phase7.md](docs/phase7.md): 99.2% test coverage with 5.3% contact (fine-tuned), 98.1% with 2.6% (contact term from the start) |
+| 8 | Realistic dynamics | The demo policies tested with lag, drag and gravity (values from Back to Newton's Laws and the Crazyflie) and in Crazyflow | ✅ Done, see [docs/phase8.md](docs/phase8.md): coverage within 2 points everywhere; lag alone raises contact to 26–35%, drag cancels most of it; Crazyflow 99.1% (2D) / 97.9% (3D) |
 
 ## Setup
 

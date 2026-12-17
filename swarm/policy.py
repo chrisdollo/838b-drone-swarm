@@ -11,7 +11,7 @@ OBS_DIM = 44
 def obs_dim(pcfg) -> int:
     """Observation size for a policy config: own velocity 2 + 4 per neighbour + (2 + taken flag) per goal,
     plus a visible flag per neighbour and per goal when a sensing radius is set."""
-    return obs_size(pcfg.k_neighbors, pcfg.k_goals, getattr(pcfg, "sense_radius", 0.0))
+    return obs_size(pcfg.k_neighbors, pcfg.k_goals, getattr(pcfg, "sense_radius", 0.0), getattr(pcfg, "dim", 2))
 
 
 def policy_observe(pos, vel, goals, pcfg):
@@ -21,15 +21,15 @@ def policy_observe(pos, vel, goals, pcfg):
 
 
 class Policy(nn.Module):
-    """obs -> [64, 64] -> 2, SiLU; each output axis squashed to (-a_max, a_max): a = a_max * tanh(r)."""
+    """obs -> [64, 64] -> dim (2, or 3 in Phase 7), SiLU; each output axis squashed to (-a_max, a_max): a = a_max * tanh(r)."""
 
-    def __init__(self, hidden=(64, 64), a_max: float = 2.0, obs_dim: int = OBS_DIM):
+    def __init__(self, hidden=(64, 64), a_max: float = 2.0, obs_dim: int = OBS_DIM, dim: int = 2):
         super().__init__()
         layers, d = [], obs_dim
         for h in hidden:
             layers += [nn.Linear(d, h), nn.SiLU()]
             d = h
-        layers.append(nn.Linear(d, 2))
+        layers.append(nn.Linear(d, dim))
         self.net = nn.Sequential(*layers)
         self.a_max = a_max
 
@@ -39,7 +39,7 @@ class Policy(nn.Module):
 
 def make_policy(pcfg, a_max: float) -> Policy:
     """The MLP a policy config describes (its input size follows from k_neighbors and k_goals)."""
-    return Policy(pcfg.hidden, a_max, obs_dim(pcfg))
+    return Policy(pcfg.hidden, a_max, obs_dim(pcfg), getattr(pcfg, "dim", 2))
 
 
 def load_policy(run_dir, cfg, ckpt: str = "best.pt") -> Policy:

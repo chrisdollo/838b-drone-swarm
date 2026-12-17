@@ -1,0 +1,204 @@
+{
+ "2D w10 full": {
+  "training simulator": {
+   "coverage": 0.9891304347826086,
+   "final_error": 0.014910083264112473,
+   "collisions": 4.452173913043478,
+   "formed": 0.9043478260869565,
+   "time_to_form": 3.8000000000000003,
+   "contact": 0.008695652173913044,
+   "closest_median": 0.20226167142391205
+  },
+  "ideal (1/60 s step)": {
+   "coverage": 0.9869565217391304,
+   "final_error": 0.01492295227944851,
+   "collisions": 4.956521739130435,
+   "formed": 0.9043478260869565,
+   "time_to_form": 3.75,
+   "contact": 0.034782608695652174,
+   "closest_median": 0.2013493776321411,
+   "z_max": 0.0
+  },
+  "lag (paper)": {
+   "coverage": 0.9902173913043478,
+   "final_error": 0.015511679463088512,
+   "collisions": 16.243478260869566,
+   "formed": 0.9217391304347826,
+   "time_to_form": 4.125,
+   "contact": 0.34782608695652173,
+   "closest_median": 0.13725289702415466,
+   "z_max": 0.0
+  },
+  "drag linear": {
+   "coverage": 0.9847826086956522,
+   "final_error": 0.015866296365857124,
+   "collisions": 2.965217391304348,
+   "formed": 0.8956521739130435,
+   "time_to_form": 4.3,
+   "contact": 0.0,
+   "closest_median": 0.2102501541376114,
+   "z_max": 0.0
+  },
+  "drag + quad 0.05": {
+   "coverage": 0.9831521739130434,
+   "final_error": 0.016521871089935303,
+   "collisions": 2.8869565217391306,
+   "formed": 0.8695652173913043,
+   "time_to_form": 4.3,
+   "contact": 0.0,
+   "closest_median": 0.2102501541376114,
+   "z_max": 0.0
+  },
+  "drag + quad 0.10": {
+   "coverage": 0.9842391304347826,
+   "final_error": 0.01617562584578991,
+   "collisions": 3.652173913043478,
+   "formed": 0.8869565217391304,
+   "time_to_form": 4.375,
+   "contact": 0.0,
+   "closest_median": 0.21101568639278412,
+   "z_max": 0.0
+  },
+  "gravity, thrust 1.49 g": {
+   "coverage": 0.9869565217391304,
+   "final_error": 0.01492295227944851,
+   "collisions": 4.956521739130435,
+   "formed": 0.9043478260869565,
+   "time_to_form": 3.75,
+   "contact": 0.034782608695652174,
+   "closest_median": 0.2013493776321411,
+   "z_max": 0.0
+  },
+  "all (quad 0)": {
+   "coverage": 0.9831521739130434,
+   "final_error": 0.015959663316607475,
+   "collisions": 3.626086956521739,
+   "formed": 0.8782608695652174,
+   "time_to_form": 4.55,
+   "contact": 0.034782608695652174,
+   "closest_median": 0.19894149899482727,
+   "z_max": 0.0
+  },
+  "all (quad 0.05)": {
+   "coverage": 0.971195652173913,
+   "final_error": 0.01856483519077301,
+   "collisions": 2.9304347826086956,
+   "formed": 0.8695652173913043,
+   "time_to_form": 4.575,
+   "contact": 0.02608695652173913,
+   "closest_median": 0.19850997626781464,
+   "z_max": 0.0
+  },
+  "all (quad 0.10)": {
+   "coverage": 0.9804347826086957,
+   "final_error": 0.016776233911514282,
+   "collisions": 2.869565217391304,
+   "formed": 0.8869565217391304,
+   "time_to_form": 4.7,
+   "contact": 0.02608695652173913,
+   "closest_median": 0.199056938290596,
+   "z_max": 0.0
+  }
+ },
+ "3D B": {
+  "training simulator": {
+   "coverage": 0.98125,
+   "final_error": 0.020374765619635582,
+   "collisions": 0.9315789473684211,
+   "formed": 0.8894736842105263,
+   "time_to_form": 5.45,
+   "contact": 0.02631578947368421,
+   "closest_median": 0.20116904377937317
+  },
+  "ideal (1/60 s step)": {
+   "coverage": 0.9822368421052632,
+   "final_error": 0.020443137735128403,
+   "collisions": 1.0947368421052632,
+   "formed": 0.8947368421052632,
+   "time_to_form": 5.6000000000000005,
+   "contact": 0.031578947368421054,
+   "closest_median": 0.1935615837574005,
+   "z_max": 0.0
+  },
+  "lag (paper)": {
+   "coverage": 0.9782894736842105,
+   "final_error": 0.022700274363160133,
+   "collisions": 4.394736842105263,
+   "formed": 0.8578947368421053,
+   "time_to_form": 6.2,
+   "contact": 0.2631578947368421,
+   "closest_median": 0.14071589708328247,
+   "z_max": 0.0
+  },
+  "drag linear": {
+   "coverage": 0.9723684210526315,
+   "final_error": 0.024533111602067947,
+   "collisions": 0.015789473684210527,
+   "formed": 0.8263157894736842,
+   "time_to_form": 5.550000000000001,
+   "contact": 0.0,
+   "closest_median": 0.2145879864692688,
+   "z_max": 0.0
+  },
+  "drag + quad 0.05": {
+   "coverage": 0.9740131578947369,
+   "final_error": 0.02409452572464943,
+   "collisions": 0.042105263157894736,
+   "formed": 0.8157894736842105,
+   "time_to_form": 5.75,
+   "contact": 0.0,
+   "closest_median": 0.2156323939561844,
+   "z_max": 0.0
+  },
+  "drag + quad 0.10": {
+   "coverage": 0.9703947368421053,
+   "final_error": 0.024302706122398376,
+   "collisions": 0.02631578947368421,
+   "formed": 0.8157894736842105,
+   "time_to_form": 5.75,
+   "contact": 0.0,
+   "closest_median": 0.21698108315467834,
+   "z_max": 0.0
+  },
+  "gravity, thrust 1.49 g": {
+   "coverage": 0.9822368421052632,
+   "final_error": 0.02044343762099743,
+   "collisions": 1.0947368421052632,
+   "formed": 0.8947368421052632,
+   "time_to_form": 5.6000000000000005,
+   "contact": 0.031578947368421054,
+   "closest_median": 0.19356155395507812,
+   "z_max": 0.0
+  },
+  "all (quad 0)": {
+   "coverage": 0.9723684210526315,
+   "final_error": 0.024007780477404594,
+   "collisions": 0.8894736842105263,
+   "formed": 0.8210526315789474,
+   "time_to_form": 5.9,
+   "contact": 0.021052631578947368,
+   "closest_median": 0.18906432390213013,
+   "z_max": 0.0
+  },
+  "all (quad 0.05)": {
+   "coverage": 0.9726973684210526,
+   "final_error": 0.024200983345508575,
+   "collisions": 0.4842105263157895,
+   "formed": 0.8315789473684211,
+   "time_to_form": 5.925000000000001,
+   "contact": 0.010526315789473684,
+   "closest_median": 0.19359315931797028,
+   "z_max": 0.0
+  },
+  "all (quad 0.10)": {
+   "coverage": 0.9720394736842105,
+   "final_error": 0.023977214470505714,
+   "collisions": 0.26842105263157895,
+   "formed": 0.8315789473684211,
+   "time_to_form": 6.25,
+   "contact": 0.005263157894736842,
+   "closest_median": 0.1977403461933136,
+   "z_max": 0.0
+  }
+ }
+}

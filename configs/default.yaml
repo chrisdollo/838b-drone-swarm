@@ -33,6 +33,11 @@ data:
   test_size: 1.5                # m, held-out characters: upright, centred, this half-height
   test_per_char: 5              # start layouts per held-out character
   test_per_shape: 25            # scenes per held-out shape family (random size, rotation, offset)
+  # extended test set (decided 2026-12-12; dataset.build_extended): 580 scenes, all random placements
+  extended_seed: 4000
+  extended_per_family: 20       # each training, held-out and new (shapes.NEW_FAMILIES) shape family
+  extended_per_train_char: 4    # each training character
+  extended_per_test_char: 5     # each held-out character (random placement, unlike the upright test set)
 
 policy:
   k_neighbors: 15               # nearest drones seen: all 15 others (full view, chosen 2026-12-06; 8 until then)
@@ -40,6 +45,7 @@ policy:
   hidden: [64, 64]              # SiLU
   taken_radius: 0.2             # m, a goal is "taken" if another drone is this close
   sense_radius: 0.0             # m, see only drones and goals this close, with visible flags (0 = no limit)
+  dim: 2                        # space the policy acts in; must equal sim.dim (3 in Phase 7)
 
 loss:
   shape: hungarian              # hungarian (re-matched every step; |p - g|^2) | assigned (matched once at start: 16.1%) | energy (18.4%)
@@ -50,6 +56,8 @@ loss:
   w_acc: 0.01
   w_jerk: 0.001
   w_stop: 1.0
+  w_contact: 0.0                # closest-approach term sum_pairs max(0, d_safe - min_t d)^2 (Phase 4; 0 = off)
+  d_safe: 0.12                  # m, contact radius 0.10 + 2 cm margin
 
 train:
   iters: 40000                  # (decided 2026-12-03) cosine lr over the full run
@@ -65,7 +73,81 @@ train:
   min_delta: 0.005              # 0.5 points of validation coverage
   collision_ramp: 0.0           # share of iters over which w_collision rises linearly from 0 (0 = constant)
   best_after: 0                 # best.pt only tracks validation checks from this iteration on
+  init: ""                      # checkpoint to start from (fine-tuning), e.g. runs/phase2/seed0/best.pt ("" = random)
+  select: coverage              # best.pt: coverage (highest) | contact (fewest scenes with contact, coverage >= select_min_coverage)
+                                #   | coverage_under_contact (highest coverage, contact <= select_max_contact)
+  select_min_coverage: 0.986    # Phase 2 validation coverage 99.6% minus 1 point (decided 2026-12-11)
+  select_max_contact: 0.05      # the 95% no-contact target (decided 2026-12-11)
+  keep_checkpoints: false       # also save every validation check to ckpts/it<k>.pt
 
 metrics:
   cover_radius: 0.1             # m, goal covered if its one-to-one matched drone is this close
   form_threshold: 0.95          # time to form: first step from which coverage stays >= 95%
+  contact_radius: 0.10          # m, contact = some pair ever closer than this (a Crazyflie is ~0.09-0.10 m across)
+  obstacle_contact_radius: 0.05 # m, obstacle contact = a drone centre this close to an obstacle surface (Phase 9)
+
+# ---------------- Phase 3: PPO baseline (swarm/ppo.py; actor = the policy section above) ----------------
+
+ppo:
+  scenes_per_iter: 32           # = train.batch; flights simulated per iteration (policy: 40,000 x 32 = 1.28M)
+  max_flights: 6400000          # cap: 5x the policy's flights
+  patience_flights: 640000      # plateau: stop after this many flights without a gain of min_delta (half the policy's budget)
+  min_delta: 0.005              # 0.5 points of validation coverage
+  val_every: 100                # iterations (3,200 flights), as the policy
+  ckpt_every: 500               # iterations between last.pt saves (resume)
+  epochs: 4
+  minibatches: 4                # per epoch, over (step, scene) pairs, all 16 drones each
+  gamma: 0.99
+  gae_lambda: 0.95
+  clip: 0.2
+  lr_actor: 3.0e-4
+  lr_critic: 1.0e-3
+  vf_coef: 0.5
+  ent_coef: 0.0
+  max_grad_norm: 0.5
+  init_std: 0.5                 # initial std of the pre-tanh Gaussian
+  device: cuda
+
+# ---------------- Phase 9: depth camera, obstacles, knock-outs (docs/phase9.md; decided 2026-12-16) ----------------
+# swarm/train9.py also sets: sim.dim/policy.dim 3, sim.steps 200 (10 s), sim.a_max 3, AdamW lr 1e-3 -> 1e-5,
+# 25k iterations, batch 32, validation every 500 iterations (override with --set).
+
+phase9:
+  # camera (Back to Newton multi-agent settings)
+  depth: true                   # false = no image branch (ablation)
+  img_w: 64
+  img_h: 48
+  pool: 4                       # max-pool -> 12 x 16
+  fov_x_half_tan: 0.82          # 78.8 deg horizontal
+  cam_pitch_deg: 10.0
+  depth_min: 0.3                # m
+  depth_max: 24.0               # m
+  depth_noise: 0.02             # on 3 / depth - 0.6
+  drone_r_xy: 0.15              # m, other drones drawn as ellipsoids
+  drone_r_z: 0.075
+  # heading
+  yaw_rate: 6.0                 # 1/s, first-order lag toward the horizontal velocity direction
+  yaw_min_speed: 0.1            # m/s, heading held below this horizontal speed
+  # observation and network
+  k_neighbors: 15
+  k_goals: 16
+  flags: false                  # present flag per neighbour / goal slot (runs 3, 4)
+  hidden: 192
+  # obstacles
+  n_obstacles_max: 12
+  radius_range: [0.1, 0.5]      # m
+  free_frac: 0.2                # share of scenes without obstacles
+  place_jitter: 0.2             # m
+  place_tries: 30
+  fixed_kind: false             # true: an obstacle's kind is drawn once, not per try (data_version 2, E1/E2)
+  start_clearance: 0.15         # m, no start closer than this to an obstacle surface
+  goal_clearance: 0.3           # m, no goal closer than this to an obstacle surface
+  w_obstacle: 100.0
+  w_obst_contact: 0.0           # E3: per-drone closest-approach obstacle term (as the Phase 4 drone contact term)
+  d_safe_obst: 0.15             # m, its margin
+  # knock-outs
+  dropout: false
+  drop_max: 4
+  drop_t: [1.0, 6.0]            # s
+  n_start: [16, 16]             # drones at the start, uniform per batch (run 3: [12, 20])
+  data_version: 1               # bump when the scene generator changes (cached validation sets)

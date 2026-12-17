@@ -21,8 +21,20 @@
     <header>
       <h1>Drone swarm</h1>
       <p class="sub">16 drones, one shared neural network, no assigned goals.</p>
+      <select id="policy-select" hidden aria-label="Policy"></select>
       <p class="policy" id="policy-label">loading policy…</p>
+      <p class="policy"><a id="mode-link" href="?mode=2d"></a></p>
     </header>
+
+    <section id="shape3d-section" hidden>
+      <h2>3D shapes</h2>
+      <div class="buttons" id="shape3d-buttons"></div>
+      <div class="row">
+        <button id="orient" class="toggle">Orientation: upright</button>
+        <button id="orient-new">Re-place</button>
+      </div>
+      <p class="hint">Upright: letters and 2D shapes stand facing you, 3D shapes sit level. Random: any 3D rotation, as in training and the test set.</p>
+    </section>
 
     <section>
       <h2>Shapes</h2>
@@ -39,7 +51,7 @@
       <p class="legend"><span class="dot"></span> not seen in training</p>
     </section>
 
-    <section>
+    <section id="draw-section">
       <h2>Draw</h2>
       <div class="row">
         <button id="draw-toggle" class="toggle">Draw a shape</button>
@@ -49,13 +61,33 @@
       <p class="hint" id="draw-hint">Drag on the floor; several strokes are fine. The drawing is scaled to the training size (1–2 m).</p>
     </section>
 
+    <section id="obstacle-section" hidden>
+      <h2>Obstacles</h2>
+      <div class="row">
+        <button id="obst-toggle" class="toggle">Obstacles</button>
+        <button id="obst-new">New obstacles</button>
+      </div>
+      <p class="hint">1–12 spheres and pillars between the drones and the shape, placed as in Phase 9 training; new ones with every target. Only E2 sees them (depth camera); B flies through. A drone lights red when it touches one.</p>
+    </section>
+
     <section>
       <h2>Drones</h2>
       <div class="row">
         <button id="knock-random">Knock out a drone</button>
         <button id="reset">New swarm</button>
+        <button id="replay" hidden title="Fly again from the same starts, shape and obstacles">Replay</button>
       </div>
-      <p class="hint">Or click any drone. Goals stay at 16, so knocked-out drones leave gaps.</p>
+      <p class="hint" id="knock-hint">Or click any drone. Goals stay at 16, so knocked-out drones leave gaps.</p>
+    </section>
+
+    <section>
+      <h2>Physics</h2>
+      <div class="row">
+        <button id="fx-lag" class="toggle">Lag</button>
+        <button id="fx-drag" class="toggle">Drag</button>
+        <button id="fx-gravity" class="toggle">Gravity</button>
+      </div>
+      <p class="hint">Training used ideal point masses (all three off). Lag: 1/15 s delay, then smoothing at 12 /s (Back to Newton's Laws). Drag: −0.05‖v‖v − 0.46v (Crazyflie). Gravity: thrust capped at 1.49× weight (Crazyflie).</p>
     </section>
 
     <section>
@@ -76,6 +108,8 @@
     <div><span class="k">Closest pair</span><span id="hud-closest">–</span></div>
     <div><span class="k">Pairs &lt; 15 cm</span><span id="hud-close">0</span></div>
     <div><span class="k">Contacts (&lt; 10 cm)</span><span id="hud-contacts">0</span></div>
+    <div id="hud-obst-row" hidden><span class="k">Obstacles</span><span id="hud-obst">–</span></div>
+    <div id="hud-obsthits-row" hidden><span class="k">Obstacle hits (&lt; 5 cm)</span><span id="hud-obsthits">0</span></div>
     <div class="legend"><span class="dot red"></span>contact &lt; 10 cm <span class="dot amber"></span>near &lt; 15 cm</div>
     <div><span class="k">Time</span><span id="hud-time">0.0 s</span></div>
     <div class="target" id="hud-target"></div>

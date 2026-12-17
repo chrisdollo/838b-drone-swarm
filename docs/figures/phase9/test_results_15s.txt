@@ -1,0 +1,44 @@
+Phase 9: test sets (185 held-out test items, N = 16, m drones knocked out at 1-6 s with the shape redrawn, 15 s flights). Obstacles: the same scenes plus obstacles as in training (v2).
+
+method                   env           m  coverage  formed  contact  obst cont  success  closest obst  recovery  late formed
+----------------------------------------------------------------------------------------------------------------------------
+B (no camera)            obstacles     0     98.6%     89%     2.7%      68.6%      28%        -0.081         -            -
+B (no camera)            obstacles     1     98.4%     91%     2.7%      69.2%      28%        -0.079     3.45s          92%
+B (no camera)            obstacles     2     98.4%     91%     2.7%      69.2%      27%        -0.072     3.65s          92%
+B (no camera)            obstacles     4     98.3%     89%     2.7%      69.2%      25%        -0.081     3.45s          90%
+
+B (no camera)            no obstacles  0     98.6%     89%     2.7%          -      88%             -         -            -
+B (no camera)            no obstacles  1     98.4%     91%     2.7%          -      89%             -     3.45s          92%
+B (no camera)            no obstacles  2     98.4%     91%     2.7%          -      90%             -     3.65s          92%
+B (no camera)            no obstacles  4     98.3%     89%     2.7%          -      86%             -     3.45s          90%
+
+E1 best (it 11000)       obstacles     0     97.8%     85%     2.7%      42.2%      47%         0.071         -            -
+E1 best (it 11000)       obstacles     1     98.0%     86%     2.7%      42.2%      50%         0.073     3.47s          88%
+E1 best (it 11000)       obstacles     2     98.1%     90%     3.2%      42.2%      51%         0.073     3.70s          92%
+E1 best (it 11000)       obstacles     4     98.2%     89%     2.7%      43.2%      50%         0.070     3.40s          94%
+
+E1 best (it 11000)       no obstacles  0     98.4%     86%     2.7%          -      85%             -         -            -
+E1 best (it 11000)       no obstacles  1     98.0%     88%     2.7%          -      86%             -     3.35s          86%
+E1 best (it 11000)       no obstacles  2     98.3%     91%     3.2%          -      88%             -     3.47s          96%
+E1 best (it 11000)       no obstacles  4     97.9%     90%     2.7%          -      88%             -     3.45s          94%
+
+E2 final (it 25000)      obstacles     0     99.7%     96%     1.1%      20.0%      77%         0.110         -            -
+E2 final (it 25000)      obstacles     1     99.2%     92%     1.1%      20.0%      73%         0.109     2.05s          90%
+E2 final (it 25000)      obstacles     2     98.5%     92%     1.1%      20.5%      72%         0.110     2.20s          88%
+E2 final (it 25000)      obstacles     4     99.2%     95%     1.1%      20.5%      75%         0.110     2.25s          90%
+
+E2 final (it 25000)      no obstacles  0     99.6%     95%     0.0%          -      95%             -         -            -
+E2 final (it 25000)      no obstacles  1     99.4%     92%     0.5%          -      91%             -     2.10s          92%
+E2 final (it 25000)      no obstacles  2     98.9%     92%     0.0%          -      92%             -     2.20s          92%
+E2 final (it 25000)      no obstacles  4     99.3%     95%     0.0%          -      95%             -     2.30s          92%
+
+E3b final (it 15000)     obstacles     0     95.7%     74%     1.1%      22.7%      57%         0.128         -            -
+E3b final (it 15000)     obstacles     1     94.8%     71%     0.5%      22.7%      57%         0.128     4.20s          73%
+E3b final (it 15000)     obstacles     2     95.1%     76%     0.5%      22.2%      59%         0.130     4.80s          69%
+E3b final (it 15000)     obstacles     4     94.7%     76%     0.5%      22.7%      60%         0.118     4.75s          71%
+
+E3b final (it 15000)     no obstacles  0     95.4%     77%     1.6%          -      76%             -         -            -
+E3b final (it 15000)     no obstacles  1     96.2%     82%     1.1%          -      81%             -     4.15s          84%
+E3b final (it 15000)     no obstacles  2     96.3%     82%     1.1%          -      81%             -     4.25s          82%
+E3b final (it 15000)     no obstacles  4     95.5%     84%     1.1%          -      83%             -     4.25s          86%
+

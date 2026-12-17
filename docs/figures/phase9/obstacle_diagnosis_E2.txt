@@ -1,0 +1,29 @@
+Phase 9 obstacle contacts of E2 final.pt on the obstacle test set (740 scenes = 185 items x m = 0, 1, 2, 4; 10 s; contact = a live drone centre within 5 cm of a surface)
+
+scenes with obstacles: 584; with a contact: 150 (20.3% of all scenes, 25.7% of scenes with obstacles)
+contacting drones per contact scene: 1: 67%, 2: 22%, 3+: 11%  (total drone contacts: 219)
+
+Per contacting drone (first contact):
+  time of contact (s)                   0.90 (IQR 0.70-1.25)
+  after the knock-out                   4% (of drones in scenes with m > 0: 5%)
+  after the shape first formed          0%
+  pillar / sphere                       19% / 81%
+  obstacle radius (m)                   0.25 (IQR 0.17-0.40)
+  deepest point (m, < 0 = inside)       -0.00 (IQR -0.04-0.04)
+  went inside the obstacle (< 0)        54%
+  steps within 5 cm                     4.00 (IQR 3.00-7.00)
+  distance to nearest goal (m)          0.89 (IQR 0.72-1.17)
+  speed (m/s)                           1.29 (IQR 1.04-1.48)
+  approach speed toward surface (m/s)   0.57 (IQR 0.33-0.83)
+  vertical share of velocity            0.62 (IQR 0.43-0.74)
+  heading vs horizontal velocity (deg)  5.43 (IQR 2.57-9.33)
+  other drones within 0.3 m             0.00 (IQR 0.00-0.00)
+  obstacle in camera view, 0.5 s before contact:
+    never                               22%
+    in the last step before contact     73%
+    share of the 10 steps               0.70 (IQR 0.10-1.00)
+
+  pillar      n =  42  median depth +0.022 m  median t 1.25 s  after formed 0%  median goal dist 0.90 m
+  sphere      n = 177  median depth -0.004 m  median t 0.85 s  after formed 0%  median goal dist 0.88 m
+  never seen  n =  48  median depth -0.028 m  median t 0.68 s  after formed 0%  median goal dist 0.88 m
+  seen        n = 171  median depth +0.005 m  median t 0.90 s  after formed 0%  median goal dist 0.89 m

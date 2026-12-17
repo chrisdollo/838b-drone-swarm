@@ -1,0 +1,46 @@
+{
+ "Crazyflow 5 s": {
+  "coverage": 0.9483695652173914,
+  "final_error": 0.027438437566161156,
+  "collisions": 4.504347826086956,
+  "formed": 0.7043478260869566,
+  "time_to_form": 3.4000000000000004,
+  "contact": 0.043478260869565216,
+  "closest_median": 0.19726146757602692,
+  "closest_median_m": 0.19726146757602692,
+  "scenes_with_contact": 0.043478260869565216
+ },
+ "point mass 5 s": {
+  "coverage": 0.9375,
+  "final_error": 0.02769608423113823,
+  "collisions": 2.7130434782608694,
+  "formed": 0.6869565217391305,
+  "time_to_form": 3.35,
+  "contact": 0.008695652173913044,
+  "closest_median": 0.2033224254846573,
+  "closest_median_m": 0.2033224254846573,
+  "scenes_with_contact": 0.008695652173913044
+ },
+ "Crazyflow 10 s": {
+  "coverage": 0.9907608695652174,
+  "final_error": 0.014027704484760761,
+  "collisions": 6.243478260869566,
+  "formed": 0.9478260869565217,
+  "time_to_form": 3.95,
+  "contact": 0.043478260869565216,
+  "closest_median": 0.19726146757602692,
+  "closest_median_m": 0.19726146757602692,
+  "scenes_with_contact": 0.043478260869565216
+ },
+ "point mass 10 s": {
+  "coverage": 0.9891304347826086,
+  "final_error": 0.014910083264112473,
+  "collisions": 4.452173913043478,
+  "formed": 0.9043478260869565,
+  "time_to_form": 3.8000000000000003,
+  "contact": 0.008695652173913044,
+  "closest_median": 0.20226167142391205,
+  "closest_median_m": 0.20226167142391205,
+  "scenes_with_contact": 0.008695652173913044
+ }
+}

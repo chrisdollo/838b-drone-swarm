@@ -1,7 +1,9 @@
 // Checks the JavaScript port against Python (reference values from scripts/export_demo.py).
 //   node demo/test/check.mjs
 import { readFileSync } from "node:fs";
-import { observe, forward } from "../src/core/policy.js";
+import { observe, forward, act } from "../src/core/policy.js";
+import { stepReal, newActuator, step } from "../src/core/sim.js";
+import { prepareE2, renderDepth, observe9, actE2, updateYaw, yawToward, zeroHidden, HEADING, OBSTACLES } from "../src/core/depth.js";
 import { sampleGoals, transform, drawingToGoals } from "../src/core/shapes.js";
 import { assign, coverage } from "../src/core/hungarian.js";
 
@@ -9,7 +11,7 @@ const here = new URL(".", import.meta.url);
 const cases = JSON.parse(readFileSync(new URL("cases.json", here)));
 const policy = JSON.parse(readFileSync(new URL("../assets/policy.json", here)));
 let fail = 0;
-const maxDiff = (a, b) => Math.max(...a.flat().map((x, i) => Math.abs(x - b.flat()[i])));
+const maxDiff = (a, b) => { const fb = b.flat(Infinity); return Math.max(...a.flat(Infinity).map((x, i) => Math.abs(x - fb[i]))); };
 const check = (name, ok, info) => { console.log(`${ok ? "ok  " : "FAIL"} ${name} ${info}`); if (!ok) fail++; };
 
 for (const c of cases.policy_cases) {
@@ -23,6 +25,70 @@ for (const g of cases.goal_cases) {
   const js = sampleGoals(transform(g.strokes, g.size), 16, { minPerStroke: g.min_per_stroke, minDist: 0.15 });
   const ok = js && g.goals && js.length === g.goals.length && maxDiff(js, g.goals) < 1e-4;
   check(`goals ${g.name}`, ok, js && g.goals ? `(max diff ${maxDiff(js, g.goals).toExponential(1)})` : "(null)");
+}
+// 3D (Phase 7 policy, scripts/export_demo.py --three-d)
+const cases3 = JSON.parse(readFileSync(new URL("cases3d.json", here)));
+const policy3 = JSON.parse(readFileSync(new URL("../assets/policy_3d.json", here)));
+for (const c of cases3.policy_cases) {
+  const obs = observe(c.pos, c.vel, c.goals, policy3);
+  check(`3D observation N=${c.pos.length}`, obs[0].length === c.obs[0].length && maxDiff(obs, c.obs) < 1e-5,
+        `(len ${obs[0].length}, max diff ${maxDiff(obs, c.obs).toExponential(1)})`);
+  const act = obs.map((o) => forward(policy3, o));
+  check(`3D action N=${c.pos.length}`, maxDiff(act, c.act) < 1e-4, `(max diff ${maxDiff(act, c.act).toExponential(1)})`);
+}
+for (const g of cases3.goal_cases) {
+  const st = g.strokes.map((s) => ({ closed: s.closed, pts: s.pts.map((p) => p.map((x) => x * g.size)) }));
+  const js = sampleGoals(st, 16, { minPerStroke: g.min_per_stroke, minDist: 0.15 });
+  const ok = js && g.goals && js.length === g.goals.length && maxDiff(js, g.goals) < 1e-4;
+  check(`3D goals ${g.name}`, ok, js && g.goals ? `(max diff ${maxDiff(js, g.goals).toExponential(1)})` : "(null)");
+}
+// lag + drag + gravity (sim.js stepReal) against swarm/realsim.py, 20 policy steps, 2D and 3D
+for (const [name, c, pol] of [["2D", cases.physics_case, policy], ["3D", cases3.physics_case, policy3]]) {
+  const pos = c.start.map((p) => [...p]), vel = pos.map((p) => p.map(() => 0)), acts = pos.map(() => newActuator());
+  const traj = [pos.map((p) => [...p])];
+  for (let t = 0; t < 20; t++) {
+    stepReal(pos, vel, acts, act(pol, pos, vel, c.goals), pol.dt, pol.a_max, { lag: true, drag: true, gravity: true });
+    traj.push(pos.map((p) => [...p]));
+  }
+  const diff = maxDiff(traj, c.pos);
+  check(`${name} physics (lag, drag, gravity)`, diff < 1e-3, `(max diff ${diff.toExponential(1)} m after 1 s)`);
+}
+// Phase 9 E2 (depth camera + CNN + GRU), scripts/export_demo.py --e2
+{
+  const ce = JSON.parse(readFileSync(new URL("cases_3d_e2.json", here)));
+  const pe = prepareE2(JSON.parse(readFileSync(new URL("../assets/policy_3d_e2.json", here))));
+  const toObst = (o) => o.map((r) => ({ c: r.slice(0, 3), r: r[3], kind: r[4] }));
+  for (const c of ce.policy_cases) {
+    const n = c.pos.length, obst = toObst(c.obst);
+    const imgs = c.pos.map((_, i) => Array.from(renderDepth(pe, c.pos, c.yaw, i, obst)));
+    const bad = imgs.flat().filter((x, k) => Math.abs(x - c.img.flat()[k]) > 1e-3).length;
+    check(`E2 depth images N=${n}`, bad <= 2, `(max diff ${maxDiff(imgs, c.img).toExponential(1)}, ${bad} of ${n * 192} pixels off)`);
+    const obs = observe9(pe, c.pos, c.vel, c.yaw, c.goals);
+    check(`E2 observation N=${n}`, obs[0].length === 188 && maxDiff(obs, c.obs) < 1e-5,
+          `(len ${obs[0].length}, max diff ${maxDiff(obs, c.obs).toExponential(1)})`);
+    const { cmd, hs } = actE2(pe, c.pos, c.vel, c.yaw, c.h.map((h) => Float64Array.from(h)), c.goals, obst);
+    check(`E2 action N=${n}`, maxDiff(cmd, c.act) < 1e-4, `(max diff ${maxDiff(cmd, c.act).toExponential(1)})`);
+    const hd = maxDiff(hs.map((h) => Array.from(h)), c.h_next);
+    check(`E2 hidden state N=${n}`, hd < 1e-4, `(max diff ${hd.toExponential(1)})`);
+  }
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  check("E2 heading and obstacle settings", same(HEADING, pe.heading) && same(OBSTACLES, pe.obstacles), "");
+  const r = ce.rollout_case, obst = toObst(r.obst);
+  const pos = r.start.map((p) => [...p]), vel = pos.map(() => [0, 0, 0]);
+  let yaw = pos.map((p) => yawToward(p, r.goals)), hs = pos.map(() => zeroHidden(pe));
+  const traj = [pos.map((p) => [...p])], yaws = [[...yaw]];
+  for (let t = 0; t < 20; t++) {
+    const out = actE2(pe, pos, vel, yaw, hs, r.goals, obst);
+    hs = out.hs;
+    step(pos, vel, out.cmd, pe.dt, pe.a_max);
+    yaw = yaw.map((y, i) => updateYaw(y, vel[i], pe.dt, pe.heading));
+    traj.push(pos.map((p) => [...p])); yaws.push([...yaw]);
+  }
+  const dp = maxDiff(traj, r.pos), dy = maxDiff(yaws, r.yaw);
+  check("E2 closed loop, 20 steps", dp < 1e-3 && dy < 1e-3, `(max diff ${dp.toExponential(1)} m, yaw ${dy.toExponential(1)} rad)`);
+  const t0 = performance.now();
+  for (let k = 0; k < 5; k++) actE2(pe, pos, vel, yaw, hs, r.goals, obst);
+  console.log(`     E2 speed: ${((performance.now() - t0) / 5).toFixed(1)} ms per control step (16 drones, ${obst.length} obstacles)`);
 }
 // Hungarian: compare with brute force on small random problems
 let worst = 0;

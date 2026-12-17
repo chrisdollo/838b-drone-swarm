@@ -1,0 +1,263 @@
+{
+ "B (no retraining)": {
+  "0": {
+   "all": {
+    "scenes": 185,
+    "coverage": 0.9817567567567568,
+    "formed": 0.8432432432432433,
+    "time_to_form": 5.125,
+    "contact": 0.02702702702702703,
+    "closest_median": 0.20660513639450073,
+    "collisions": 0.7837837837837838,
+    "recovery": NaN,
+    "recovered": 0.0
+   }
+  },
+  "1": {
+   "all": {
+    "scenes": 185,
+    "coverage": 0.9621621621621622,
+    "formed": 0.7675675675675676,
+    "time_to_form": 6.4,
+    "contact": 0.02702702702702703,
+    "closest_median": 0.20568346977233887,
+    "collisions": 0.7405405405405405,
+    "recovery": 3.05,
+    "recovered": 0.7675675675675676
+   },
+   "late (4.5-6 s)": {
+    "scenes": 49,
+    "coverage": 0.9496598639455782,
+    "formed": 0.7142857142857143,
+    "time_to_form": 8.05,
+    "contact": 0.0,
+    "closest_median": 0.21134348213672638,
+    "collisions": 0.10204081632653061,
+    "recovery": 2.6999999999999993,
+    "recovered": 0.7142857142857143
+   }
+  },
+  "2": {
+   "all": {
+    "scenes": 185,
+    "coverage": 0.9548262548262549,
+    "formed": 0.7891891891891892,
+    "time_to_form": 6.9,
+    "contact": 0.02702702702702703,
+    "closest_median": 0.20850221812725067,
+    "collisions": 0.6918918918918919,
+    "recovery": 3.2000000000000006,
+    "recovered": 0.7891891891891892
+   },
+   "late (4.5-6 s)": {
+    "scenes": 49,
+    "coverage": 0.9373177842565598,
+    "formed": 0.7346938775510204,
+    "time_to_form": 8.225000000000001,
+    "contact": 0.0,
+    "closest_median": 0.21134348213672638,
+    "collisions": 0.10204081632653061,
+    "recovery": 3.0250000000000004,
+    "recovered": 0.7346938775510204
+   }
+  },
+  "4": {
+   "all": {
+    "scenes": 185,
+    "coverage": 0.9635135135135136,
+    "formed": 0.8324324324324325,
+    "time_to_form": 7.1000000000000005,
+    "contact": 0.02702702702702703,
+    "closest_median": 0.20850221812725067,
+    "collisions": 0.5621621621621622,
+    "recovery": 3.325,
+    "recovered": 0.8324324324324325
+   },
+   "late (4.5-6 s)": {
+    "scenes": 49,
+    "coverage": 0.947278911564626,
+    "formed": 0.8163265306122449,
+    "time_to_form": 8.425,
+    "contact": 0.0,
+    "closest_median": 0.21086767315864563,
+    "collisions": 0.10204081632653061,
+    "recovery": 3.0,
+    "recovered": 0.8163265306122449
+   }
+  }
+ },
+ "C_finetune best (it 4000)": {
+  "0": {
+   "all": {
+    "scenes": 185,
+    "coverage": 0.9746621621621622,
+    "formed": 0.8432432432432433,
+    "time_to_form": 5.175000000000001,
+    "contact": 0.021621621621621623,
+    "closest_median": 0.2030634880065918,
+    "collisions": 0.7513513513513513,
+    "recovery": NaN,
+    "recovered": 0.0
+   }
+  },
+  "1": {
+   "all": {
+    "scenes": 185,
+    "coverage": 0.9636036036036035,
+    "formed": 0.8054054054054054,
+    "time_to_form": 6.550000000000001,
+    "contact": 0.021621621621621623,
+    "closest_median": 0.2045598328113556,
+    "collisions": 0.7405405405405405,
+    "recovery": 3.1500000000000004,
+    "recovered": 0.8054054054054054
+   },
+   "late (4.5-6 s)": {
+    "scenes": 49,
+    "coverage": 0.9619047619047619,
+    "formed": 0.7551020408163265,
+    "time_to_form": 7.6000000000000005,
+    "contact": 0.0,
+    "closest_median": 0.21013109385967255,
+    "collisions": 0.08163265306122448,
+    "recovery": 2.5500000000000007,
+    "recovered": 0.7551020408163265
+   }
+  },
+  "2": {
+   "all": {
+    "scenes": 185,
+    "coverage": 0.9621621621621622,
+    "formed": 0.827027027027027,
+    "time_to_form": 6.75,
+    "contact": 0.021621621621621623,
+    "closest_median": 0.20738576352596283,
+    "collisions": 0.8864864864864865,
+    "recovery": 3.3000000000000003,
+    "recovered": 0.827027027027027
+   },
+   "late (4.5-6 s)": {
+    "scenes": 49,
+    "coverage": 0.9489795918367347,
+    "formed": 0.7755102040816326,
+    "time_to_form": 8.15,
+    "contact": 0.0,
+    "closest_median": 0.2095610797405243,
+    "collisions": 0.08163265306122448,
+    "recovery": 2.875,
+    "recovered": 0.7755102040816326
+   }
+  },
+  "4": {
+   "all": {
+    "scenes": 185,
+    "coverage": 0.9657657657657659,
+    "formed": 0.8594594594594595,
+    "time_to_form": 7.1000000000000005,
+    "contact": 0.016216216216216217,
+    "closest_median": 0.2069559246301651,
+    "collisions": 0.5351351351351351,
+    "recovery": 3.3,
+    "recovered": 0.8594594594594595
+   },
+   "late (4.5-6 s)": {
+    "scenes": 49,
+    "coverage": 0.9489795918367347,
+    "formed": 0.8367346938775511,
+    "time_to_form": 8.6,
+    "contact": 0.0,
+    "closest_median": 0.2158764749765396,
+    "collisions": 0.08163265306122448,
+    "recovery": 3.1499999999999995,
+    "recovered": 0.8367346938775511
+   }
+  }
+ },
+ "C_finetune final (it 10000)": {
+  "0": {
+   "all": {
+    "scenes": 185,
+    "coverage": 0.9817567567567568,
+    "formed": 0.8810810810810811,
+    "time_to_form": 5.45,
+    "contact": 0.032432432432432434,
+    "closest_median": 0.20225663483142853,
+    "collisions": 0.6108108108108108,
+    "recovery": NaN,
+    "recovered": 0.0
+   }
+  },
+  "1": {
+   "all": {
+    "scenes": 185,
+    "coverage": 0.9675675675675676,
+    "formed": 0.8756756756756757,
+    "time_to_form": 6.525,
+    "contact": 0.032432432432432434,
+    "closest_median": 0.2025974541902542,
+    "collisions": 0.6756756756756757,
+    "recovery": 3.2,
+    "recovered": 0.8756756756756757
+   },
+   "late (4.5-6 s)": {
+    "scenes": 49,
+    "coverage": 0.9727891156462585,
+    "formed": 0.8571428571428571,
+    "time_to_form": 7.775,
+    "contact": 0.02040816326530612,
+    "closest_median": 0.20643308758735657,
+    "collisions": 0.40816326530612246,
+    "recovery": 2.825,
+    "recovered": 0.8571428571428571
+   }
+  },
+  "2": {
+   "all": {
+    "scenes": 185,
+    "coverage": 0.9633204633204634,
+    "formed": 0.8162162162162162,
+    "time_to_form": 6.75,
+    "contact": 0.032432432432432434,
+    "closest_median": 0.20318639278411865,
+    "collisions": 0.654054054054054,
+    "recovery": 3.2,
+    "recovered": 0.8162162162162162
+   },
+   "late (4.5-6 s)": {
+    "scenes": 49,
+    "coverage": 0.946064139941691,
+    "formed": 0.7755102040816326,
+    "time_to_form": 7.800000000000001,
+    "contact": 0.02040816326530612,
+    "closest_median": 0.20643308758735657,
+    "collisions": 0.40816326530612246,
+    "recovery": 2.6,
+    "recovered": 0.7755102040816326
+   }
+  },
+  "4": {
+   "all": {
+    "scenes": 185,
+    "coverage": 0.9621621621621622,
+    "formed": 0.8324324324324325,
+    "time_to_form": 6.7,
+    "contact": 0.032432432432432434,
+    "closest_median": 0.20427288115024567,
+    "collisions": 0.6216216216216216,
+    "recovery": 3.1000000000000005,
+    "recovered": 0.8324324324324325
+   },
+   "late (4.5-6 s)": {
+    "scenes": 49,
+    "coverage": 0.9268707482993197,
+    "formed": 0.7755102040816326,
+    "time_to_form": 8.425,
+    "contact": 0.02040816326530612,
+    "closest_median": 0.20764541625976562,
+    "collisions": 0.40816326530612246,
+    "recovery": 3.3249999999999997,
+    "recovered": 0.7755102040816326
+   }
+  }
+ }
+}

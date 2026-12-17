@@ -36,7 +36,7 @@ export function assign(cost) {
 export function coverage(pos, goals, radius = 0.1) {
   const covered = new Array(goals.length).fill(false);
   if (!pos.length) return { covered, count: 0 };
-  const d = pos.map((p) => goals.map((g) => Math.hypot(p[0] - g[0], p[1] - g[1])));
+  const d = pos.map((p) => goals.map((g) => Math.sqrt(p.reduce((s, x, k) => s + (x - g[k]) ** 2, 0))));
   const match = assign(d);
   let count = 0;
   match.forEach((j, i) => { if (j >= 0 && d[i][j] < radius) { covered[j] = true; count++; } });

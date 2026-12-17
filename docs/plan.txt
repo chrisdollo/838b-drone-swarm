@@ -1,12 +1,16 @@
 DRONE SWARM SHAPE FORMATION VIA DIFFERENTIABLE PROGRAMMING
-CMSC 838B - Project Plan (N = 16 focus, 2026-12-03; status updated 2026-12-06)
+CMSC 838B - Project Plan (N = 16 focus, 2026-12-03; status updated 2026-12-12)
 =============================================================
 
-STATUS (2026-12-06)
+STATUS (2026-12-12)
 -------------------
-Phase 1 COMPLETED. Phase 2 COMPLETED (docs/phase2.md). Phases 3-7 not started
-(Phase 7 only if there is time). A browser demo already exists in demo/ (built
-early for Phase 5/7; it still flies the archived run 2 policy).
+Phase 1 COMPLETED. Phase 2 COMPLETED (docs/phase2.md). Phase 3 in progress
+(classical baselines done, PPO not trained yet). Phase 4 COMPLETED
+(docs/phase4.md; fine-tuned policy runs/phase4/w10_full; Crazyflow check in
+Phase 8). Phase 5 COMPLETED (demo/: 3D Phase 7 policy by default, 2D Phase 4
+policy with ?mode=2d). Phase 6 not started. Phase 7: 3D experiment done
+(docs/phase7.md). Phase 8 (realistic dynamics: lag, drag, gravity, Crazyflow)
+done (docs/phase8.md).
 
 Phase 2 policy (N = 16, seed 0, 40,000 iterations, flights of 10 s)
   - Sees all 15 other drones and all 16 goals (110 inputs); collision weight
@@ -32,10 +36,11 @@ Decided 2026-12-06
      execution, but needs global sensing). A strictly local policy (8 nearest
      drones: 84% test; 1 m sensing radius: 46%) falls far short.
 
-Open decisions (not decided yet)
-  3. A collision target (proposed: >= 95% of scenes with no pair < 0.10 m;
-     the Phase 2 policy is at 45%).
-  4. What Phase 4 is (proposed: collision reduction, checked in Crazyflow).
+Decided 2026-12-11
+  3. Collision target: >= 95% of validation scenes with no pair < 0.10 m, at
+     validation coverage >= 98.6% (Phase 2 minus 1 point). Phase 2: 49.5%.
+  4. Phase 4 = collision reduction: fine-tune the Phase 2 policy with a
+     closest-approach loss term (docs/phase4.md), then check in Crazyflow.
 
 1. MOTIVATION
 -------------
@@ -175,21 +180,40 @@ Phase 2 - Shared decentralized policy at N = 16 [COMPLETED 2026-12-06]
     against the five earlier policies).
   Done when: >= 95% validation coverage at N = 16, and test results recorded.
 
-Phase 3 - Baselines [NOT STARTED]
-  - Hungarian + PD; Reynolds-style rules + goal attraction; same N = 16 sets
-    and metrics as the policy.
+Phase 3 - Baselines [IN PROGRESS] (docs/phase3.md)
+  - Hungarian + PD (assign once / every step), kp and kd tuned on validation.
+    (done: 100% test, contact 0%)
+  - Boids + goal attraction, weights tuned on validation, the policy's
+    observation. (done: 95.1% test, contact 4%)
+  - PPO: the policy's network trained by RL on the same loss (team reward),
+    centralized critic, until coverage plateaus (cap 6.4M flights).
+    (written and tested; not trained yet)
+  - Same N = 16 sets and metrics as the policy, 10 s flights.
   Done when: one metrics table compares all methods.
 
-Phase 4 - (to be decided; see open decision 4) [NOT STARTED]
+Phase 4 - Collision reduction [COMPLETED 2026-12-12] (docs/phase4.md)
+  - Fine-tune the Phase 2 policy 10k iterations (lr 3e-4 -> 3e-5) with an
+    extra term w_contact * sum over pairs of max(0, 0.12 - closest distance)^2;
+    w_contact 10 / 30 / 100 on the cluster.
+  - Select on validation: fewest scenes with contact, coverage >= 98.6%.
+  Done when: >= 95% validation scenes without contact at coverage >= 98.6%,
+  test results recorded, chosen policy flown in Crazyflow.
 
-Phase 5 - Web demo [NOT STARTED]
+Phase 5 - Web demo [COMPLETED 2026-12-12] (demo/)
   - JS simulator + JS MLP forward pass, weights loaded from JSON.
+  - 3D mode (Phase 7 policy B) by default, 2D mode (Phase 4 w10 full) with
+    ?mode=2d; contact lighting, knock-out, spelling, drawing (2D).
   Done when: it runs live in the browser.
 
 Phase 6 - Report + presentation [NOT STARTED]
   - Write-up, figures, GIFs.
 
-Phase 7 - The miracle phase (only if there is time) [NOT STARTED]
+Phase 7 - The miracle phase (only if there is time) [3D EXPERIMENT DONE 2026-12-12, docs/phase7.md]
+  - 3D experiment (docs/phase7.md): same recipe with one more axis (157
+    inputs), 3D wireframes (cube, cylinder, helix, ... ; cone, pyramid, prism
+    test-only) plus tilted 2D shapes and characters. A: Phase 2 recipe 40k
+    then w10 fine-tune 10k; B: 40k from scratch with the contact term.
+  Other ideas (not started):
   - A finding, not just a policy: without fixed goals, drones fail when they
     can't see who they are competing with (run 1 vs run 2). Turn this into a
     sensing sweep (sensing radius or number of drones seen) and plot how much
@@ -219,3 +243,10 @@ Phase 7 - The miracle phase (only if there is time) [NOT STARTED]
   https://www.red3d.com/cwr/papers/1987/boids.html
 - Crazyflow, differentiable drone simulator in JAX (2026):
   https://arxiv.org/abs/2606.01478
+
+Phase 8 - Realistic dynamics [COMPLETED 2026-12-12] (docs/phase8.md)
+  - Evaluate the demo policies (2D w10 full, 3D B) with lag (paper: 1/15 s
+    delay + EMA lambda 12 /s), drag (-theta1 |v| v - theta2 v, Crazyflie
+    theta2 0.46 /s, theta1 0 / 0.05 / 0.1) and gravity (thrust <= 1.49 g),
+    each alone and together (swarm/realsim.py), and in Crazyflow.
+  Done when: test results recorded for every setting.

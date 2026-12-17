@@ -3,7 +3,9 @@
     uv run python -m swarm.train --seed 0
 
 Writes runs/phase2/seed<k>/{best.pt, log.json}. `best.pt` is the checkpoint with the highest
-mean validation coverage (checked every val_every iterations).
+mean validation coverage (checked every val_every iterations), or with train.select = contact the one
+with the fewest validation scenes with contact among those with coverage >= train.select_min_coverage.
+Fine-tuning (Phase 4): train.init = a checkpoint to start from.
 """
 
 import argparse
@@ -17,7 +19,7 @@ import torch
 import yaml
 
 from swarm.config import ROOT, load_config
-from swarm.dataset import load_or_build, train_batch
+from swarm import dataset, dataset3d
 from swarm.losses import flight_loss
 from swarm.metrics import batch_metrics, summarize
 from swarm.policy import controller, make_policy
@@ -37,7 +39,8 @@ def evaluate(policy, sets: dict[int, dict], cfg, device) -> dict:
     out = {}
     for n, scenes in sets.items():
         tr = run_policy(policy, scenes, cfg, device)
-        out[n] = summarize(batch_metrics(tr.pos, scenes["goals"], cfg.sim.dt, cfg.metrics, cfg.loss.d_min))
+        out[n] = summarize(batch_metrics(tr.pos, scenes["goals"], cfg.sim.dt, cfg.metrics, cfg.loss.d_min),
+                           getattr(cfg.metrics, "contact_radius", 0.10))
     out["mean"] = {k: float(np.nanmean([out[n][k] for n in sets])) for k in out[next(iter(sets))]}
     return out
 
@@ -49,21 +52,42 @@ def collision_weight(cfg, it: int) -> float:
     return cfg.loss.w_collision * (min(1.0, it / ramp) if ramp > 0 else 1.0)
 
 
+def selection_score(cfg, v: dict) -> tuple:
+    """Higher is better. select = coverage: validation coverage. select = contact (Phase 4): checks with
+    coverage >= select_min_coverage first, then the fewest scenes with contact, then coverage.
+    select = coverage_under_contact (Phase 4 rerun, 2026-12-12): checks with contact <= select_max_contact first,
+    then the highest coverage, then the fewest scenes with contact."""
+    m = v["mean"]
+    sel = getattr(cfg.train, "select", "coverage")
+    if sel == "contact":
+        return (m["coverage"] >= cfg.train.select_min_coverage, -m["contact"], m["coverage"])
+    if sel == "coverage_under_contact":
+        return (m["contact"] <= cfg.train.select_max_contact + 1e-9, m["coverage"], -m["contact"])
+    return (m["coverage"],)
+
+
 def train(cfg, seed: int, out_dir: Path, log_every: int = 50, resume: bool = False) -> dict:
     """resume=True: save the full training state to out_dir/last.pt every 10 validation checks,
     and continue from it if it exists."""
+    data = dataset3d if cfg.sim.dim == 3 else dataset          # Phase 7: 3D scenes
+    if getattr(cfg.policy, "dim", 2) != cfg.sim.dim:
+        raise ValueError(f"policy.dim {getattr(cfg.policy, 'dim', 2)} != sim.dim {cfg.sim.dim}")
     device = torch.device(cfg.train.device if (cfg.train.device != "mps" or torch.backends.mps.is_available()) else "cpu")
     torch.manual_seed(seed)
     rng = np.random.default_rng(seed)
     policy = make_policy(cfg.policy, cfg.sim.a_max).to(device)
-    opt = torch.optim.Adam(policy.parameters(), lr=cfg.train.lr)
+    init = getattr(cfg.train, "init", "")
+    if init:                                                 # fine-tuning (Phase 4): start from a trained policy
+        policy.load_state_dict(torch.load(ROOT / init, map_location=device, weights_only=False)["state_dict"])
+        print(f"[seed {seed}] initialized from {init}", flush=True)
+    opt =torch.optim.Adam(policy.parameters(), lr=cfg.train.lr)
     sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, cfg.train.iters, eta_min=cfg.train.lr_min)
     decay = math.exp(-cfg.train.decay_alpha * cfg.sim.dt)
-    val = load_or_build("val", cfg)
+    val = data.load_or_build("val", cfg)
     out_dir.mkdir(parents=True, exist_ok=True)
 
     log = dict(seed=seed, device=str(device), train=[], val=[], stopped_at=None)
-    best, t0 = -1.0, time.time()
+    best, best_score, t0 = -1.0, None, time.time()          # best: coverage of best.pt; best_score: selection_score
     patience = getattr(cfg.train, "patience", 0)             # iterations without improvement before stopping (0 = off)
     min_delta = getattr(cfg.train, "min_delta", 0.0)         # an improvement must beat the reference by this much
     ref, ref_it = -1.0, 0                                    # early-stopping reference: last "real" improvement
@@ -73,6 +97,7 @@ def train(cfg, seed: int, out_dir: Path, log_every: int = 50, resume: bool = Fal
         policy.load_state_dict(ck["state_dict"]); opt.load_state_dict(ck["opt"]); sched.load_state_dict(ck["sched"])
         rng.bit_generator.state = ck["rng"]; torch.set_rng_state(ck["torch_rng"].cpu())
         log, best, ref, ref_it, start = ck["log"], ck["best"], ck["ref"], ck["ref_it"], ck["it"]
+        best_score = ck.get("best_score", (best,))
         t0 -= ck["elapsed"]
         print(f"[seed {seed}] resumed at it {start} (best {best:.3f})", flush=True)
     for it in range(start, cfg.train.iters + 1):
@@ -81,18 +106,25 @@ def train(cfg, seed: int, out_dir: Path, log_every: int = 50, resume: bool = Fal
             v = evaluate(policy, val, cfg, device)
             policy.train()
             log["val"].append(dict(it=it, **{str(k): x for k, x in v.items()}))
-            if v["mean"]["coverage"] > best and it >= getattr(cfg.train, "best_after", 0):
-                best = v["mean"]["coverage"]
-                torch.save(dict(state_dict=policy.state_dict(), it=it, val=v, policy=vars(cfg.policy)), out_dir / "best.pt")
+            ck_val = dict(state_dict=policy.state_dict(), it=it, val=v, policy=vars(cfg.policy))
+            score = selection_score(cfg, v)
+            if (best_score is None or score > best_score) and it >= getattr(cfg.train, "best_after", 0):
+                best, best_score = v["mean"]["coverage"], score
+                torch.save(ck_val, out_dir / "best.pt")
+            if getattr(cfg.train, "keep_checkpoints", False):
+                (out_dir / "ckpts").mkdir(exist_ok=True)
+                torch.save(ck_val, out_dir / "ckpts" / f"it{it}.pt")
             if v["mean"]["coverage"] > ref + min_delta:
                 ref, ref_it = v["mean"]["coverage"], it
             print(f"[seed {seed}] it {it:5d}  val coverage {v['mean']['coverage']:.3f}  "
                   f"err {v['mean']['final_error']:.3f} m  coll {v['mean']['collisions']:.1f}  "
-                  f"formed {v['mean']['formed']:.2f}  best {best:.3f}  ({time.time() - t0:.0f}s)", flush=True)
+                  f"formed {v['mean']['formed']:.2f}  contact {v['mean']['contact']:.3f}  "
+                  f"closest {v['mean']['closest_median']:.3f} m  best {best:.3f}  ({time.time() - t0:.0f}s)", flush=True)
             (out_dir / "log.json").write_text(json.dumps(log))
             if resume and it % (10 * cfg.train.val_every) == 0:  # full training state, to resume from
                 torch.save(dict(state_dict=policy.state_dict(), opt=opt.state_dict(), sched=sched.state_dict(),
                                 rng=rng.bit_generator.state, torch_rng=torch.get_rng_state(), log=log, best=best,
+                                best_score=best_score,
                                 ref=ref, ref_it=ref_it, it=it, elapsed=time.time() - t0), out_dir / "last.pt")
             if patience and it - ref_it >= patience:
                 log["stopped_at"] = it
@@ -101,7 +133,7 @@ def train(cfg, seed: int, out_dir: Path, log_every: int = 50, resume: bool = Fal
         if it == cfg.train.iters:
             break
 
-        batch = train_batch(rng, cfg)
+        batch = data.train_batch(rng, cfg)
         goals = batch["goals"].to(device)
         tr = rollout(initial_state(batch["start"].to(device)), controller(policy, goals, cfg.policy), cfg.sim,
                      grad_decay=decay, tbptt=getattr(cfg.train, "tbptt", 0))

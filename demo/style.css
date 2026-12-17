@@ -23,6 +23,8 @@ h1 { font-size: 18px; margin: 0; letter-spacing: 0.2px; }
 h2 { font-size: 11px; text-transform: uppercase; letter-spacing: 1px; color: var(--muted); margin: 0 0 8px; font-weight: 600; }
 .sub { margin: 2px 0 0; color: var(--muted); }
 .policy { margin: 6px 0 0; font-size: 11px; color: var(--muted); font-family: ui-monospace, Menlo, monospace; }
+.policy a { color: var(--accent); text-decoration: none; }
+.policy a:hover { text-decoration: underline; }
 section { border-top: 1px solid var(--line); padding: 12px 0 10px; }
 
 button { font: inherit; color: var(--text); background: rgba(120, 140, 200, 0.12); border: 1px solid var(--line);
@@ -66,3 +68,9 @@ button.heldout::after { content: ""; position: absolute; top: 3px; right: 3px; w
   #panel { top: auto; height: 46vh; width: auto; right: 12px; }
   #hud { min-width: 0; font-size: 12px; }
 }
+
+#policy-select { display: block; width: 100%; margin-top: 8px; font: inherit; color: var(--text);
+  background: rgba(120, 140, 200, 0.12); border: 1px solid var(--accent); border-radius: 7px; padding: 5px 8px; }
+#policy-select[hidden] { display: none; }
+#policy-select option { background: #141b30; color: var(--text); }
+#hud > div[hidden] { display: none; }

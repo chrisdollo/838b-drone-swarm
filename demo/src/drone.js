@@ -79,14 +79,16 @@ export class Drone {
     this.fall = null;         // { vel: Vector3, omega: Vector3, landed }
   }
 
-  /** Flying: place at (x, z) on the flight plane, tilt toward the acceleration (sim units). */
-  fly(x, z, altitude, acc, dt, tiltGain, time) {
+  /** Flying: place at (x, z) on the flight plane, tilt toward the acceleration (sim units), nose (+x, green LED)
+   *  along the heading yaw (sim angle from +x toward +y; the camera of the depth policy looks this way). */
+  fly(x, z, altitude, acc, dt, tiltGain, time, yaw = 0) {
     // low-pass the commanded acceleration so the attitude moves like a real airframe (~0.12 s)
     const k = 1 - Math.exp(-dt / 0.12);
     this.accSmooth.lerp(new THREE.Vector3(acc[0], 0, -acc[1]), k);
     // thrust points along (a + g): tilt angle atan(|a| / g), optionally exaggerated for visibility
     const up = new THREE.Vector3(this.accSmooth.x * tiltGain, G, this.accSmooth.z * tiltGain).normalize();
-    this.group.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), up);
+    const Y = new THREE.Vector3(0, 1, 0);
+    this.group.quaternion.setFromUnitVectors(Y, up).multiply(new THREE.Quaternion().setFromAxisAngle(Y, yaw));
     const bob = 0.004 * Math.sin(2.1 * time + this.phase);
     this.group.position.set(x, altitude + bob, z);
     const throttle = Math.hypot(this.accSmooth.length(), G) / G;    // 1 at hover

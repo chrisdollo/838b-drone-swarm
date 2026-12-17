@@ -1,0 +1,285 @@
+{
+ "0": {
+  "all": {
+   "scenes": 185,
+   "coverage": 0.9817567567567568,
+   "formed": 0.8432432432432433,
+   "time_to_form": 5.125,
+   "contact": 0.02702702702702703,
+   "closest_median": 0.20660513639450073,
+   "collisions": 0.7837837837837838,
+   "recovery": NaN,
+   "recovered": 0.0
+  },
+  "char": {
+   "scenes": 35,
+   "coverage": 0.9660714285714286,
+   "formed": 0.7142857142857143,
+   "time_to_form": 5.4,
+   "contact": 0.11428571428571428,
+   "closest_median": 0.1746916025876999,
+   "collisions": 3.7142857142857144,
+   "recovery": NaN,
+   "recovered": 0.0
+  },
+  "shape": {
+   "scenes": 75,
+   "coverage": 0.9941666666666666,
+   "formed": 0.92,
+   "time_to_form": 4.7,
+   "contact": 0.013333333333333334,
+   "closest_median": 0.20540069043636322,
+   "collisions": 0.2,
+   "recovery": NaN,
+   "recovered": 0.0
+  },
+  "3d": {
+   "scenes": 75,
+   "coverage": 0.9766666666666667,
+   "formed": 0.8266666666666667,
+   "time_to_form": 5.800000000000001,
+   "contact": 0.0,
+   "closest_median": 0.22876474261283875,
+   "collisions": 0.0,
+   "recovery": NaN,
+   "recovered": 0.0
+  }
+ },
+ "1": {
+  "all": {
+   "scenes": 185,
+   "coverage": 0.9621621621621622,
+   "formed": 0.7675675675675676,
+   "time_to_form": 6.4,
+   "contact": 0.02702702702702703,
+   "closest_median": 0.20568346977233887,
+   "collisions": 0.7405405405405405,
+   "recovery": 3.05,
+   "recovered": 0.7675675675675676
+  },
+  "char": {
+   "scenes": 35,
+   "coverage": 0.9733333333333333,
+   "formed": 0.7428571428571429,
+   "time_to_form": 5.65,
+   "contact": 0.11428571428571428,
+   "closest_median": 0.1746916025876999,
+   "collisions": 3.5428571428571427,
+   "recovery": 2.1,
+   "recovered": 0.7428571428571429
+  },
+  "shape": {
+   "scenes": 75,
+   "coverage": 0.9795555555555554,
+   "formed": 0.84,
+   "time_to_form": 6.4,
+   "contact": 0.013333333333333334,
+   "closest_median": 0.2028636485338211,
+   "collisions": 0.17333333333333334,
+   "recovery": 3.05,
+   "recovered": 0.84
+  },
+  "3d": {
+   "scenes": 75,
+   "coverage": 0.9395555555555556,
+   "formed": 0.7066666666666667,
+   "time_to_form": 6.95,
+   "contact": 0.0,
+   "closest_median": 0.23136097192764282,
+   "collisions": 0.0,
+   "recovery": 3.5000000000000004,
+   "recovered": 0.7066666666666667
+  },
+  "drop 1-3s": {
+   "scenes": 65,
+   "coverage": 0.9887179487179487,
+   "formed": 0.9076923076923077,
+   "time_to_form": 5.75,
+   "contact": 0.03076923076923077,
+   "closest_median": 0.20512790977954865,
+   "collisions": 0.9384615384615385,
+   "recovery": 3.4000000000000004,
+   "recovered": 0.9076923076923077
+  },
+  "drop 3-4.5s": {
+   "scenes": 71,
+   "coverage": 0.9464788732394367,
+   "formed": 0.676056338028169,
+   "time_to_form": 6.95,
+   "contact": 0.04225352112676056,
+   "closest_median": 0.1998652070760727,
+   "collisions": 1.0,
+   "recovery": 2.95,
+   "recovered": 0.676056338028169
+  },
+  "drop 4.5-6s": {
+   "scenes": 49,
+   "coverage": 0.9496598639455782,
+   "formed": 0.7142857142857143,
+   "time_to_form": 8.05,
+   "contact": 0.0,
+   "closest_median": 0.21134348213672638,
+   "collisions": 0.10204081632653061,
+   "recovery": 2.6999999999999993,
+   "recovered": 0.7142857142857143
+  }
+ },
+ "2": {
+  "all": {
+   "scenes": 185,
+   "coverage": 0.9548262548262549,
+   "formed": 0.7891891891891892,
+   "time_to_form": 6.9,
+   "contact": 0.02702702702702703,
+   "closest_median": 0.20850221812725067,
+   "collisions": 0.6918918918918919,
+   "recovery": 3.2000000000000006,
+   "recovered": 0.7891891891891892
+  },
+  "char": {
+   "scenes": 35,
+   "coverage": 0.973469387755102,
+   "formed": 0.8,
+   "time_to_form": 6.050000000000001,
+   "contact": 0.11428571428571428,
+   "closest_median": 0.1746916025876999,
+   "collisions": 3.2285714285714286,
+   "recovery": 2.6000000000000005,
+   "recovered": 0.8
+  },
+  "shape": {
+   "scenes": 75,
+   "coverage": 0.9704761904761906,
+   "formed": 0.84,
+   "time_to_form": 7.300000000000001,
+   "contact": 0.013333333333333334,
+   "closest_median": 0.20511363446712494,
+   "collisions": 0.2,
+   "recovery": 3.25,
+   "recovered": 0.84
+  },
+  "3d": {
+   "scenes": 75,
+   "coverage": 0.9304761904761906,
+   "formed": 0.7333333333333333,
+   "time_to_form": 7.25,
+   "contact": 0.0,
+   "closest_median": 0.23942944407463074,
+   "collisions": 0.0,
+   "recovery": 3.5000000000000004,
+   "recovered": 0.7333333333333333
+  },
+  "drop 1-3s": {
+   "scenes": 65,
+   "coverage": 0.9736263736263736,
+   "formed": 0.8307692307692308,
+   "time_to_form": 5.875,
+   "contact": 0.03076923076923077,
+   "closest_median": 0.20512790977954865,
+   "collisions": 0.8,
+   "recovery": 3.925,
+   "recovered": 0.8307692307692308
+  },
+  "drop 3-4.5s": {
+   "scenes": 71,
+   "coverage": 0.9496981891348089,
+   "formed": 0.7887323943661971,
+   "time_to_form": 6.6000000000000005,
+   "contact": 0.04225352112676056,
+   "closest_median": 0.20764762163162231,
+   "collisions": 1.0,
+   "recovery": 3.2,
+   "recovered": 0.7887323943661971
+  },
+  "drop 4.5-6s": {
+   "scenes": 49,
+   "coverage": 0.9373177842565598,
+   "formed": 0.7346938775510204,
+   "time_to_form": 8.225000000000001,
+   "contact": 0.0,
+   "closest_median": 0.21134348213672638,
+   "collisions": 0.10204081632653061,
+   "recovery": 3.0250000000000004,
+   "recovered": 0.7346938775510204
+  }
+ },
+ "4": {
+  "all": {
+   "scenes": 185,
+   "coverage": 0.9635135135135136,
+   "formed": 0.8324324324324325,
+   "time_to_form": 7.1000000000000005,
+   "contact": 0.02702702702702703,
+   "closest_median": 0.20850221812725067,
+   "collisions": 0.5621621621621622,
+   "recovery": 3.325,
+   "recovered": 0.8324324324324325
+  },
+  "char": {
+   "scenes": 35,
+   "coverage": 0.9785714285714285,
+   "formed": 0.9142857142857143,
+   "time_to_form": 5.825,
+   "contact": 0.11428571428571428,
+   "closest_median": 0.1746916025876999,
+   "collisions": 2.6285714285714286,
+   "recovery": 2.2250000000000005,
+   "recovered": 0.9142857142857143
+  },
+  "shape": {
+   "scenes": 75,
+   "coverage": 0.9755555555555554,
+   "formed": 0.88,
+   "time_to_form": 6.525,
+   "contact": 0.013333333333333334,
+   "closest_median": 0.20799431204795837,
+   "collisions": 0.16,
+   "recovery": 3.05,
+   "recovered": 0.88
+  },
+  "3d": {
+   "scenes": 75,
+   "coverage": 0.9444444444444444,
+   "formed": 0.7466666666666667,
+   "time_to_form": 7.75,
+   "contact": 0.0,
+   "closest_median": 0.23186944425106049,
+   "collisions": 0.0,
+   "recovery": 3.8250000000000006,
+   "recovered": 0.7466666666666667
+  },
+  "drop 1-3s": {
+   "scenes": 65,
+   "coverage": 0.9910256410256411,
+   "formed": 0.9230769230769231,
+   "time_to_form": 5.2,
+   "contact": 0.03076923076923077,
+   "closest_median": 0.2110733687877655,
+   "collisions": 0.4307692307692308,
+   "recovery": 3.5,
+   "recovered": 0.9230769230769231
+  },
+  "drop 3-4.5s": {
+   "scenes": 71,
+   "coverage": 0.9495305164319248,
+   "formed": 0.7605633802816901,
+   "time_to_form": 7.15,
+   "contact": 0.04225352112676056,
+   "closest_median": 0.20601141452789307,
+   "collisions": 1.0,
+   "recovery": 3.4000000000000004,
+   "recovered": 0.7605633802816901
+  },
+  "drop 4.5-6s": {
+   "scenes": 49,
+   "coverage": 0.947278911564626,
+   "formed": 0.8163265306122449,
+   "time_to_form": 8.425,
+   "contact": 0.0,
+   "closest_median": 0.21086767315864563,
+   "collisions": 0.10204081632653061,
+   "recovery": 3.0,
+   "recovered": 0.8163265306122449
+  }
+ }
+}

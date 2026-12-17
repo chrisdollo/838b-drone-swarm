@@ -69,11 +69,79 @@ def _polyline(rng: np.random.Generator) -> np.ndarray:
     return np.stack([np.linspace(-1, 1, k), rng.uniform(-0.6, 0.6, k)], -1)
 
 
-OPEN_FAMILIES = {"spiral", "polyline"}
+# ---- families only in the extended test set (2026-12-12): no method was trained or tuned on them
+
+def _plus(w: float = 0.33) -> np.ndarray:
+    """Plus sign: 12 corners, arms of half-width w reaching out to 1."""
+    q = np.array([[w, 1], [-w, 1], [-w, w]], float)                       # one arm + inner corner, rotated 4 times
+    R = np.array([[0, -1], [1, 0]], float)
+    return np.vstack([q @ np.linalg.matrix_power(R, k).T for k in range(4)])
+
+
+def _arrow() -> np.ndarray:
+    """Arrow pointing along +x: shaft half-width 0.2 from x = -1, head of half-width 0.6 from x = 0.2 to the tip at 1."""
+    return np.array([[-1, 0.2], [0.2, 0.2], [0.2, 0.6], [1, 0], [0.2, -0.6], [0.2, -0.2], [-1, -0.2]], float)
+
+
+def _crescent(r_in: float = 0.8, d: float = 0.45, k: int = 200) -> np.ndarray:
+    """Unit circle minus a circle of radius r_in centred at (d, 0): outer arc, then inner arc back (two cusps)."""
+    x = (d ** 2 + 1 - r_in ** 2) / (2 * d)
+    y = np.sqrt(1 - x ** 2)
+    a0 = np.arctan2(y, x)
+    outer = np.linspace(a0, 2 * np.pi - a0, k)
+    b0 = np.arctan2(y, x - d)
+    inner = np.linspace(2 * np.pi - b0, b0, k)[1:-1]
+    pts = np.vstack([np.stack([np.cos(outer), np.sin(outer)], -1),
+                     np.stack([d + r_in * np.cos(inner), r_in * np.sin(inner)], -1)])
+    pts -= (pts.max(0) + pts.min(0)) / 2
+    return pts / np.abs(pts).max()
+
+
+def _figure_eight(k: int = 400) -> np.ndarray:
+    """Lemniscate of Gerono (x = sin t, y = sin t cos t): one closed stroke crossing itself at the centre."""
+    t = 2 * np.pi * np.arange(k) / k
+    return np.stack([np.sin(t), np.sin(t) * np.cos(t)], -1)
+
+
+def _sine(k: int = 200) -> np.ndarray:
+    """Open sine wave, 1.5 periods over x in [-1, 1], amplitude 0.4."""
+    x = np.linspace(-1, 1, k)
+    return np.stack([x, 0.4 * np.sin(1.5 * np.pi * (x + 1))], -1)
+
+
+def _zigzag() -> np.ndarray:
+    """Open regular zigzag: 8 vertices evenly spaced in x, y alternating +-0.35 (sharp, unlike the random polyline)."""
+    x = np.linspace(-1, 1, 8)
+    return np.stack([x, np.where(np.arange(8) % 2 == 0, 0.35, -0.35)], -1)
+
+
+def _blob(rng: np.random.Generator, k: int = 240) -> np.ndarray:
+    """Random smooth concave closed curve: r(theta) = 1 + sum of 3 random harmonics (2-5), scaled to max radius 1."""
+    th = 2 * np.pi * np.arange(k) / k
+    r = np.ones(k)
+    for f in rng.choice(np.arange(2, 6), 3, replace=False):
+        r += rng.uniform(0.1, 0.25) * np.cos(f * th + rng.uniform(0, 2 * np.pi))
+    pts = np.stack([r * np.cos(th), r * np.sin(th)], -1)
+    return pts / np.linalg.norm(pts, axis=1).max()
+
+
+NEW_FAMILIES = ["heptagon", "octagon", "plus", "arrow", "crescent", "figure_eight", "sine", "zigzag",
+                "two_circles", "blob"]
+OPEN_FAMILIES = {"spiral", "polyline", "sine", "zigzag"}
 
 
 def unit_shape(family: str, rng: np.random.Generator) -> list[Stroke]:
-    """One outline of size ~1 (circumradius / radius / half-width 1). Closed except spiral and polyline."""
+    """One outline of size ~1 (circumradius / radius / half-width 1). Closed except spiral, polyline, sine, zigzag;
+    two_circles is two strokes."""
+    if family == "two_circles":
+        c = _ellipse(0.4, 0.4)
+        return [Stroke(c + [-0.6, 0], closed=True), Stroke(c + [0.6, 0], closed=True)]
+    if family in OPEN_FAMILIES - {"spiral", "polyline"}:
+        return [Stroke(_sine() if family == "sine" else _zigzag(), closed=False)]
+    new_closed = dict(heptagon=lambda: _regular(7), octagon=lambda: _regular(8), plus=_plus, arrow=_arrow,
+                      crescent=_crescent, figure_eight=_figure_eight, blob=lambda: _blob(rng))
+    if family in new_closed:
+        return [Stroke(new_closed[family](), closed=True)]
     if family == "star":
         return [Stroke(_star(), closed=True)]
     if family == "heart":
