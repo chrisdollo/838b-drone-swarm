@@ -395,6 +395,138 @@
    }
   }
  },
+ "E2b final (it 15000)": {
+  "obstacles": {
+   "0": {
+    "coverage": 1.0,
+    "final_error": 0.008561501279473305,
+    "collisions": 3.497297297297297,
+    "formed": 1.0,
+    "time_to_form": 4.0,
+    "contact": 0.021621621621621623,
+    "closest_median": 0.17695271968841553,
+    "obstacle_contact": 0.16216216216216217,
+    "obstacle_collisions": 14.864864864864865,
+    "closest_obstacle_median": 0.11109772324562073,
+    "success": 0.8216216216216217,
+    "path_eff": 1.4344173830908697,
+    "recovery": NaN
+   },
+   "1": {
+    "coverage": 0.9963963963963964,
+    "final_error": 0.00860332790762186,
+    "collisions": 4.324324324324325,
+    "formed": 0.972972972972973,
+    "time_to_form": 5.45,
+    "contact": 0.016216216216216217,
+    "closest_median": 0.17247940599918365,
+    "obstacle_contact": 0.16216216216216217,
+    "obstacle_collisions": 14.497297297297298,
+    "closest_obstacle_median": 0.11109772324562073,
+    "success": 0.8108108108108109,
+    "path_eff": 1.5815717123650215,
+    "recovery": 2.0500000000000003,
+    "late_formed": 0.9591836734693877
+   },
+   "2": {
+    "coverage": 0.996911196911197,
+    "final_error": 0.008885965682566166,
+    "collisions": 4.940540540540541,
+    "formed": 0.9675675675675676,
+    "time_to_form": 5.75,
+    "contact": 0.016216216216216217,
+    "closest_median": 0.17695271968841553,
+    "obstacle_contact": 0.15135135135135136,
+    "obstacle_collisions": 14.259459459459459,
+    "closest_obstacle_median": 0.11197486519813538,
+    "success": 0.8108108108108109,
+    "path_eff": 1.6178333488670555,
+    "recovery": 2.1500000000000004,
+    "late_formed": 0.9387755102040817
+   },
+   "4": {
+    "coverage": 0.9972972972972973,
+    "final_error": 0.009391861036419868,
+    "collisions": 3.1783783783783783,
+    "formed": 0.9837837837837838,
+    "time_to_form": 6.0,
+    "contact": 0.016216216216216217,
+    "closest_median": 0.17864790558815002,
+    "obstacle_contact": 0.16216216216216217,
+    "obstacle_collisions": 14.708108108108108,
+    "closest_obstacle_median": 0.11197486519813538,
+    "success": 0.8108108108108109,
+    "path_eff": 1.6763970781016995,
+    "recovery": 2.3,
+    "late_formed": 0.9591836734693877
+   }
+  },
+  "no obstacles": {
+   "0": {
+    "coverage": 0.9993243243243243,
+    "final_error": 0.008190309628844261,
+    "collisions": 4.956756756756757,
+    "formed": 0.9945945945945946,
+    "time_to_form": 4.025,
+    "contact": 0.005405405405405406,
+    "closest_median": 0.17219966650009155,
+    "obstacle_contact": 0.0,
+    "obstacle_collisions": 0.0,
+    "closest_obstacle_median": 1000.0,
+    "success": 0.9891891891891892,
+    "path_eff": 1.4191867937912812,
+    "recovery": NaN
+   },
+   "1": {
+    "coverage": 0.9981981981981983,
+    "final_error": 0.008083886466920376,
+    "collisions": 5.648648648648648,
+    "formed": 0.9837837837837838,
+    "time_to_form": 5.525,
+    "contact": 0.005405405405405406,
+    "closest_median": 0.17091426253318787,
+    "obstacle_contact": 0.0,
+    "obstacle_collisions": 0.0,
+    "closest_obstacle_median": 1000.0,
+    "success": 0.9783783783783784,
+    "path_eff": 1.5578894834260684,
+    "recovery": 2.225,
+    "late_formed": 0.9795918367346939
+   },
+   "2": {
+    "coverage": 0.996911196911197,
+    "final_error": 0.008989679627120495,
+    "collisions": 4.5675675675675675,
+    "formed": 0.9675675675675676,
+    "time_to_form": 5.65,
+    "contact": 0.005405405405405406,
+    "closest_median": 0.17258727550506592,
+    "obstacle_contact": 0.0,
+    "obstacle_collisions": 0.0,
+    "closest_obstacle_median": 1000.0,
+    "success": 0.9621621621621622,
+    "path_eff": 1.605201615513982,
+    "recovery": 2.1499999999999995,
+    "late_formed": 0.9387755102040817
+   },
+   "4": {
+    "coverage": 0.9981981981981981,
+    "final_error": 0.008522631600499153,
+    "collisions": 3.5405405405405403,
+    "formed": 0.9783783783783784,
+    "time_to_form": 5.95,
+    "contact": 0.005405405405405406,
+    "closest_median": 0.17820823192596436,
+    "obstacle_contact": 0.0,
+    "obstacle_collisions": 0.0,
+    "closest_obstacle_median": 1000.0,
+    "success": 0.972972972972973,
+    "path_eff": 1.657785347345713,
+    "recovery": 2.2500000000000004,
+    "late_formed": 0.9591836734693877
+   }
+  }
+ },
  "E3b final (it 15000)": {
   "obstacles": {
    "0": {

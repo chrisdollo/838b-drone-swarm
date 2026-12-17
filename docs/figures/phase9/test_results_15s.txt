@@ -32,6 +32,16 @@ E2 final (it 25000)      no obstacles  1     99.4%     92%     0.5%          -  
 E2 final (it 25000)      no obstacles  2     98.9%     92%     0.0%          -      92%             -     2.20s          92%
 E2 final (it 25000)      no obstacles  4     99.3%     95%     0.0%          -      95%             -     2.30s          92%
 
+E2b final (it 15000)     obstacles     0     99.8%     98%     2.2%      16.2%      81%         0.111         -            -
+E2b final (it 15000)     obstacles     1     99.0%     94%     2.2%      16.2%      78%         0.111     2.05s          90%
+E2b final (it 15000)     obstacles     2     99.2%     94%     1.6%      15.1%      78%         0.112     2.15s          94%
+E2b final (it 15000)     obstacles     4     99.0%     92%     1.6%      16.2%      76%         0.112     2.25s          86%
+
+E2b final (it 15000)     no obstacles  0     99.8%     99%     0.5%          -      98%             -         -            -
+E2b final (it 15000)     no obstacles  1     99.4%     94%     0.5%          -      94%             -     2.12s          92%
+E2b final (it 15000)     no obstacles  2     99.0%     92%     1.1%          -      92%             -     2.05s          92%
+E2b final (it 15000)     no obstacles  4     99.2%     93%     0.5%          -      92%             -     2.23s          90%
+
 E3b final (it 15000)     obstacles     0     95.7%     74%     1.1%      22.7%      57%         0.128         -            -
 E3b final (it 15000)     obstacles     1     94.8%     71%     0.5%      22.7%      57%         0.128     4.20s          73%
 E3b final (it 15000)     obstacles     2     95.1%     76%     0.5%      22.2%      59%         0.130     4.80s          69%

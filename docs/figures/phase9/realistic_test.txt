@@ -1,0 +1,65 @@
+E2b and B under realistic dynamics (Phase 8 effects), Phase 10 knock-out test set without obstacles
+(185 held-out test items, N = 16, m drones knocked out at 1-6 s with the shape redrawn, 10 s flights).
+
+method       physics                 m  coverage  formed  t form  contact   coll  closest  recovery  late formed
+----------------------------------------------------------------------------------------------------------------
+B (Phase 7)  ideal (training sim)    0     98.2%     84%   5.12s     2.7%    0.8   20.7cm         -            -
+B (Phase 7)  ideal (training sim)    1     96.1%     76%   6.40s     2.7%    0.7   20.6cm     3.05s          71%
+B (Phase 7)  ideal (training sim)    2     95.9%     79%   6.95s     2.7%    0.7   20.9cm     3.20s          73%
+B (Phase 7)  ideal (training sim)    4     96.4%     83%   7.10s     2.7%    0.6   20.9cm     3.33s          82%
+
+B (Phase 7)  ideal, 1/60 s step      0     98.2%     86%   5.33s     2.7%    1.1   20.0cm         -            -
+B (Phase 7)  ideal, 1/60 s step      1     96.5%     81%   6.40s     2.7%    1.0   20.1cm     3.05s          73%
+B (Phase 7)  ideal, 1/60 s step      2     95.3%     78%   6.95s     2.7%    1.0   20.3cm     3.30s          67%
+B (Phase 7)  ideal, 1/60 s step      4     96.9%     83%   7.05s     2.7%    0.8   20.5cm     3.25s          80%
+
+B (Phase 7)  lag                     0     97.8%     85%   6.25s    32.4%    6.0   13.3cm         -            -
+B (Phase 7)  lag                     1     95.5%     78%   7.20s    31.9%    5.6   13.2cm     3.73s          76%
+B (Phase 7)  lag                     2     95.0%     78%   7.47s    30.8%    5.4   13.3cm     3.78s          76%
+B (Phase 7)  lag                     4     94.4%     78%   7.25s    30.3%    5.0   13.8cm     3.60s          69%
+
+B (Phase 7)  drag                    0     96.8%     76%   5.75s     0.0%    0.0   21.8cm         -            -
+B (Phase 7)  drag                    1     94.7%     72%   6.50s     0.0%    0.0   22.3cm     3.18s          67%
+B (Phase 7)  drag                    2     94.5%     70%   7.05s     0.0%    0.0   22.5cm     3.55s          67%
+B (Phase 7)  drag                    4     95.5%     79%   7.05s     0.0%    0.0   22.6cm     3.40s          73%
+
+B (Phase 7)  gravity                 0     98.2%     86%   5.33s     2.7%    1.1   20.0cm         -            -
+B (Phase 7)  gravity                 1     96.5%     81%   6.40s     2.7%    1.0   20.1cm     3.05s          73%
+B (Phase 7)  gravity                 2     95.3%     78%   6.95s     2.7%    1.0   20.3cm     3.30s          67%
+B (Phase 7)  gravity                 4     96.9%     83%   7.05s     2.7%    0.8   20.5cm     3.25s          80%
+
+B (Phase 7)  lag + drag + gravity    0     97.0%     80%   6.18s     1.6%    0.6   19.5cm         -            -
+B (Phase 7)  lag + drag + gravity    1     95.0%     73%   6.95s     1.6%    0.6   20.1cm     3.50s          65%
+B (Phase 7)  lag + drag + gravity    2     94.2%     72%   7.43s     1.6%    0.6   20.3cm     3.85s          63%
+B (Phase 7)  lag + drag + gravity    4     95.7%     79%   7.18s     1.6%    0.5   20.9cm     3.60s          76%
+
+E2b          ideal (training sim)    0     99.9%     99%   4.00s     0.5%    5.1   17.2cm         -            -
+E2b          ideal (training sim)    1     99.8%     98%   5.50s     0.5%    5.6   17.1cm     2.25s          98%
+E2b          ideal (training sim)    2     99.7%     97%   5.65s     0.5%    4.6   17.3cm     2.15s          94%
+E2b          ideal (training sim)    4     99.8%     98%   5.95s     0.5%    3.6   17.8cm     2.25s          96%
+
+E2b          ideal, 1/60 s step      0    100.0%    100%   4.15s     2.7%    5.4   16.7cm         -            -
+E2b          ideal, 1/60 s step      1     99.7%     97%   5.45s     2.7%    5.7   16.4cm     2.15s          94%
+E2b          ideal, 1/60 s step      2     99.7%     97%   5.80s     2.7%    6.1   16.6cm     2.30s          96%
+E2b          ideal, 1/60 s step      4     99.9%     99%   6.05s     2.7%    4.0   16.8cm     2.40s          98%
+
+E2b          lag                     0     99.7%     97%   5.93s    49.7%   17.4   10.0cm         -            -
+E2b          lag                     1     99.3%     96%   7.00s    50.8%   16.5    9.8cm     3.70s          90%
+E2b          lag                     2     99.2%     94%   7.40s    52.4%   16.6    9.7cm     3.90s          88%
+E2b          lag                     4     98.9%     94%   7.15s    44.3%   11.3   10.7cm     3.65s          90%
+
+E2b          drag                    0     99.9%     99%   4.30s     0.0%    2.7   20.8cm         -            -
+E2b          drag                    1     99.6%     97%   5.78s     0.0%    3.7   20.5cm     2.25s          94%
+E2b          drag                    2     99.6%     97%   5.90s     0.0%    2.9   19.9cm     2.30s          94%
+E2b          drag                    4     99.8%     97%   5.95s     0.0%    2.0   20.9cm     2.35s          92%
+
+E2b          gravity                 0    100.0%    100%   4.15s     2.7%    5.4   16.7cm         -            -
+E2b          gravity                 1     99.7%     97%   5.45s     2.7%    5.7   16.4cm     2.15s          94%
+E2b          gravity                 2     99.7%     97%   5.80s     2.7%    6.1   16.6cm     2.30s          96%
+E2b          gravity                 4     99.9%     99%   6.05s     2.7%    4.0   16.8cm     2.40s          98%
+
+E2b          lag + drag + gravity    0     99.9%     98%   4.80s     7.0%    7.1   16.1cm         -            -
+E2b          lag + drag + gravity    1     99.5%     95%   6.03s     5.9%    6.7   15.7cm     2.62s          92%
+E2b          lag + drag + gravity    2     99.5%     97%   6.40s     5.9%    6.1   16.0cm     2.80s          98%
+E2b          lag + drag + gravity    4     99.3%     95%   6.30s     7.0%    3.9   16.3cm     2.65s          90%
+

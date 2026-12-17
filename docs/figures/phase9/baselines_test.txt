@@ -1,0 +1,15 @@
+Phase 3 baselines on the Phase 10 knock-out test set without obstacles (185 held-out test items, N = 16,
+m drones knocked out at 1-6 s with the shape redrawn, 10 s flights, training simulator).
+
+method            m  coverage  formed  t form  contact   coll  closest  recovery  late formed
+---------------------------------------------------------------------------------------------
+Hungarian + PD    0    100.0%    100%   5.00s     0.0%    0.2   33.3cm         -            -
+Hungarian + PD    1     99.9%     98%   7.08s     0.0%    0.2   32.8cm     3.78s          94%
+Hungarian + PD    2     99.6%     97%   7.33s     0.0%    0.9   33.5cm     3.95s          90%
+Hungarian + PD    4     99.4%     96%   7.50s     0.0%    0.0   34.6cm     4.15s          86%
+
+Boids (tuned)     0     95.1%     82%   7.45s    10.3%    2.8   15.8cm         -            -
+Boids (tuned)     1     95.1%     79%   7.75s     9.2%    2.6   15.8cm     4.35s          76%
+Boids (tuned)     2     94.8%     71%   7.95s     8.6%    2.5   15.8cm     4.60s          55%
+Boids (tuned)     4     95.5%     70%   8.12s     7.0%    2.4   16.1cm     4.55s          49%
+

@@ -9,7 +9,7 @@ TEST_3D families; m = 0, 1, 2, 4 drones knocked out at 1-6 s, shape redrawn). Tw
                     (data_version 2: fixed kind, 20% of scenes empty), from a fixed seed; saved to
                     data/obstacle_test3d_n16_5x25.pt
 Methods: B (Phase 7 B_scratch; run through rollout9e as E1 at iteration 0, which is an exact copy of B), E1 best.pt
-(it 11000), E2 final.pt, E3b final.pt (their best.pt hold iteration 0: see docs/phase9.md).
+(it 11000), E2 final.pt, E2b final.pt, E3b final.pt (their best.pt hold iteration 0: see docs/phase9.md).
 Writes docs/figures/phase9/test_results{,_15s}.{json,txt}.
 """
 
@@ -31,7 +31,7 @@ from swarm.phase9e import rollout9e                            # noqa: E402
 from swarm.phase10 import load_or_build_knockout_test          # noqa: E402
 from swarm.train9e import DEFAULTS, make_policy                # noqa: E402
 
-CKPTS = {"E1": "best", "E2": "final", "E3b": "final"}
+CKPTS = {"E1": "best", "E2": "final", "E2b": "final", "E3b": "final"}
 OBST_SEED = 9_009
 
 

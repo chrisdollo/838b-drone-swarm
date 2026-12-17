@@ -1,0 +1,261 @@
+DECENTRALIZED SWARM SHAPE FORMATION VIA DIFFERENTIABLE SIMULATION
+CMSC 838B (Differentiable Programming), UMD. Project summary, 2026-12-17
+=====================================================================
+
+Details for every phase are in docs/phase<N>.md; the plan and every decision are in docs/plan.txt; every training
+variation tried is listed in docs/process.txt. Numbers below are from those files and docs/figures/.
+
+
+1. BACKGROUND AND MOTIVATION
+----------------------------
+A drone swarm forming a shape (a letter, a logo, a 3D wireframe) is usually controlled in one of two ways:
+  - Hand-designed rules (Reynolds flocking, classical formation control) or a central planner that assigns each
+    drone a goal and flies it there. Rules are simple but brittle and hard to tune. A central planner needs
+    communication with every drone and breaks when that link or the planner fails.
+  - Reinforcement learning (e.g. Batra et al., CoRL 2021): flexible and decentralized, but sample-inefficient,
+    because it learns from noisy, high-variance gradient estimates.
+
+Differentiable simulation is a third option. If every step of the physics simulation is differentiable, a policy
+can be trained by backpropagating the task loss through the whole flight. This gives exact, low-variance gradients,
+and training needs far fewer simulated flights.
+
+Goal of the project: one small neural network, shared by every drone and run on each drone separately (no
+central controller, no communication), that makes a swarm of 16 drones form a target shape. No drone is told which
+goal is its own. The swarm must work out who goes where, form shapes it never saw in training, and keep the shape
+when drones are lost. The policy is trained only by backpropagating through a differentiable simulator.
+
+
+2. STATE OF THE ART AND WHAT WE BUILT ON
+----------------------------------------
+  - Zhang et al., "Back to Newton's Laws: Learning Vision-based Agile Flight via Differentiable Physics"
+    (Nature Machine Intelligence 2025, arXiv 2407.10648). Point-mass drone dynamics, acceleration outputs, training
+    by backpropagation through time with temporal gradient decay, a low-resolution depth camera and a CNN + GRU
+    policy, decentralized multi-drone navigation through obstacles. We took from it: the point-mass simulator, the
+    gradient decay (0.92 /s), the depth camera and network of our final policy, and the lag model used to test
+    realism.
+  - Mednikov & Gal, "Calibrate Once, Fly Any Team" (2026, arXiv 2609.17265): a shared decentralized policy trained
+    in a differentiable point-mass simulator.
+  - Batra et al., "Decentralized Control of Quadrotor Swarms with End-to-end Deep RL" (CoRL 2021): the RL route.
+  - Reynolds, "Flocks, Herds, and Schools" (1987): rule-based baseline (Boids).
+  - Hungarian assignment + PD control: the classical centralized baseline.
+  - Crazyflow (2026, arXiv 2606.01478): full quadrotor simulator (JAX + MuJoCo, Crazyflie model) used to test
+    transfer.
+
+Gap we address: differentiable-physics drone work so far covers navigation and obstacle avoidance, where other
+drones are obstacles. Decentralized SHAPE FORMATION, where the drones must cooperate to decide who goes where
+without a fixed assignment, had not been done with differentiable simulation.
+Framing: we extend the Back to Newton's Laws recipe from swarm navigation to decentralized swarm shape formation.
+
+
+3. OUR APPROACH
+---------------
+Simulator: point masses in PyTorch (2D and 3D), dt 0.05 s, 10 s flights (200 steps), acceleration capped at
+2 m/s^2, semi-implicit Euler. Every step is differentiable.
+
+Policy: one network shared by all 16 drones. Each drone feeds it only what it senses, relative to itself:
+  - its own velocity;
+  - the other drones (relative position and velocity);
+  - the goal points (relative position, plus a "taken" flag: another drone is within 0.2 m of it).
+The network outputs the drone's acceleration. There is no goal assignment: each drone re-decides every step.
+
+Loss, summed over the whole flight:
+  - shape: squared distance from each drone to a goal under a one-to-one Hungarian matching, recomputed every step.
+    The matching exists only inside the loss; the policy never sees it.
+  - collisions: squared hinge below 15 cm between drones (weight 100), plus a closest-approach "contact" term
+    (from Phase 4) that penalizes each pair once, at its closest moment, below 12 cm (weight 10);
+  - smoothness: acceleration (0.01), jerk (0.001), and a stop term on the final velocity (1).
+
+Training: backpropagation through the full 200-step flight with temporal gradient decay 0.92 /s, gradient-norm
+clipping at 1.0, Adam/AdamW with a cosine learning rate, batches of 32 random scenes.
+
+Data and generalization: shapes (circle, ellipse, polygons, spirals, ...), single-stroke font characters and, in 3D,
+wireframes (cube, cylinder, helix, ...), at random size, rotation and position. Held out for testing only: the
+characters A G I J L P 1 2, the shapes heart / star / hexagon, and the 3D wireframes cone / pyramid / prism. All
+splits seeded; validation and test sets fixed on disk so every method is scored on the same scenes.
+
+Metrics (end of a 10 s flight unless stated):
+  - coverage: share of goals whose one-to-one matched drone is within 10 cm;
+  - formed: share of scenes that reach >= 95% coverage and hold it to the end; time to form;
+  - contact: share of scenes where two drones ever come closer than 10 cm (about a Crazyflie's width);
+  - collisions: drone pairs closer than 15 cm, counted every step, per scene; closest pair;
+  - recovery: time from a knock-out until coverage of the redrawn shape reaches 95% and stays;
+  - with obstacles: obstacle contact (a drone centre within 5 cm of a surface) and success (formed with no contact
+    of either kind).
+
+
+4. HOW WE GOT THERE (THE DIRECTIONS WE TOOK)
+-------------------------------------------
+Attempt 1 (Nov): 8-96 drones, each seeing its 6 nearest drones and 8 nearest goals; Chamfer loss, then a study of
+  shape losses (Chamfer, Sinkhorn, energy distance, matching) and a 100-run grid. Best: about 74-81% of goal slots
+  filled. Lesson: a loss without a one-to-one rule lets drones pile onto the same goals.
+Attempt 2 (Dec 1-3): one policy for N = 6-24 with a Hungarian-matched loss. N = 6 solved (99.7%), N = 12 stalled at
+  about 55-67% with a local view; giving drones full information raised it to 94.5%. Lesson: without assigned goals,
+  a drone must see the drones it competes with.
+Attempt 3 (Dec 3 on, the project): N = 16 only, full view.
+  Phase 1  differentiable simulator; gradient descent through it flies drones to goals.
+  Phase 2  shared 2D policy (MLP 2 x 64): 99.6% validation, 99.9% test coverage. But two drones touch (< 10 cm) in
+           about half the scenes.
+  Phase 3  baselines: Hungarian + PD (centralized) and tuned Boids (decentralized). PPO implemented, not trained.
+  Phase 4  collision reduction: fine-tuning with the closest-approach term cut contact from 55% to about 1-3% of
+           scenes at 98.9-99.3% coverage.
+  Phase 5  live browser demo (simulator and networks re-implemented in JavaScript, checked against PyTorch).
+  Phase 7  3D: the same recipe with one more axis forms unseen 3D wireframes at 98-99% coverage.
+  Phase 8  realistic dynamics (lag, drag, gravity) and the Crazyflow quadrotor simulator, no retraining: coverage
+           within 2 points of the training simulator; 99.1% (2D) and 97.9% (3D) in Crazyflow, no crashes.
+  Phase 10 drones knocked out mid-flight, shape redrawn for the survivors: the 3D policy already copes; fine-tuning
+           with knock-outs helped only a little.
+  Phase 9  forward depth camera + CNN + GRU (Back to Newton's Laws), trained with obstacles and knock-outs. The
+           from-scratch run E2, continued as E2b, is the best policy of the project.
+
+Key lessons along the way: a one-to-one (Hungarian) loss instead of Chamfer; full view of the other drones;
+10 s flights instead of 5 s; gradient clipping (unclipped 10 s runs collapsed on gradient spikes); the plain
+collision term barely registers, so near-crashes needed the closest-approach term; a policy trained from scratch
+with the camera (E2) beat bolting a camera branch onto the earlier policy (E1); a stronger obstacle term (E3) made
+training collapse.
+
+
+5. THE FINAL BEST POLICY: E2b
+-----------------------------
+Architecture (Back to Newton's Laws' network, with our state vector and a 3D acceleration output):
+  - Depth camera per drone, facing its heading (which follows its horizontal velocity at 6 /s). 64 x 48 rays,
+    78.8 deg horizontal field of view, pitched 10 deg up, z-depth clamped to 0.3-24 m, mapped to 3/depth - 0.6,
+    max-pooled to 12 x 16. Rendered by ray casting against obstacles and the other drones. Input only: no gradient
+    flows through the rendering (as in the paper); gradients flow through the dynamics.
+  - State vector, 188 numbers, in the drone's heading frame: own velocity (3); all 15 other drones, nearest first
+    (relative position 3, relative velocity 3, present flag 1); all 16 goals, nearest first (relative position 3,
+    taken flag, present flag). Empty slots (knocked-out drones, fewer goals) read as zeros with flag 0.
+  - CNN (3 convolutions: 32, 64, 128 channels, LeakyReLU) -> 1024 -> linear to 192; state -> linear to 192; sum ->
+    GRU cell (192) -> linear to 3 -> 2 * tanh: acceleration in the heading frame, rotated to world axes.
+Training:
+  - Data: the 3D mix (6 training wireframe families, 9 training 2D shape families and 25 training characters, both
+    tilted in 3D; size 1-2 m, any rotation, centre within +-0.5 m); 16 drones starting at rest in a 4 m cube;
+    0-4 drones knocked out at 1-6 s with the shape redrawn for the survivors; 0-12 obstacles (spheres and vertical
+    pillars, radius 0.1-0.5 m) placed between the starts and the goals, 20% of scenes empty.
+  - Loss: the shape, collision (100), contact (10) and smoothness terms above, on live drones only, plus a
+    drone-obstacle hinge below 15 cm (weight 100).
+  - E2: from scratch, 25,000 iterations, AdamW (weight decay 0.01), learning rate 1e-3 -> 1e-5 cosine, batch 32,
+    10 s flights, gradient decay 0.92 /s, clip 1.0. About 5.9 h on one RTX A5000 (the renderer compiled with
+    torch.compile: 7x faster).
+  - E2b: E2 continued for 15,000 more iterations with a fresh AdamW, 3e-4 -> 1e-5 cosine. About 3.6 h. In all,
+    40,000 iterations x 32 scenes = 1.28 million simulated 10 s flights, about 9.5 GPU-hours.
+
+
+6. RESULTS
+----------
+6.1 Final policy vs baselines (same scenes, same metrics)
+Test set: 185 held-out scenes (held-out characters, 2D shapes and 3D wireframes), N = 16, no obstacles, 10 s, with
+0, 1, 2 or 4 drones knocked out at 1-6 s and the shape redrawn for the survivors. Averaged over the four cases
+(docs/figures/phase9/test_results.txt, baselines_test.txt):
+
+  method                         coverage  formed  time to form  contact  closest pair  recovery
+  Hungarian + PD (centralized)     99.7%     98%     5.0-7.5 s      0.0%      34 cm      3.8-4.2 s
+  Boids, tuned (decentralized)     95.1%     76%     7.5-8.1 s      8.8%      16 cm      4.4-4.6 s
+  B (Phase 7 3D policy)            96.6%     81%     5.1-7.1 s      2.7%      21 cm      3.1-3.3 s
+  E2b (final policy)               99.8%     98%     4.0-6.0 s      0.5%      17 cm      2.2-2.3 s
+
+  Scenes formed by number of drones knocked out:   0      1      2      4
+    Hungarian + PD                                100%    98%    97%    96%
+    Boids                                          82%    79%    71%    70%
+    B                                              84%    76%    79%    83%
+    E2b                                            99%    98%    97%    98%
+
+  - E2b matches the centralized planner (which is told every drone's goal and re-assigns after a knock-out) on
+    coverage and formed scenes, forms the shape about 1 s sooner, and re-forms after a knock-out about 1.6-1.9 s
+    faster. The planner keeps more distance between drones (closest pair 34 cm vs 17 cm), with no contact.
+  - Against the decentralized rule baseline (Boids, given exactly the same information) E2b covers 4.7 points more,
+    forms 22 points more scenes, has contact in 0.5% of scenes instead of 8.8%, and recovers twice as fast.
+  - Compared with the earlier 3D policy B (no camera, never trained with knock-outs), E2b forms 17 points more
+    scenes and recovers about 1 s faster.
+
+6.2 With obstacles (same 185 scenes plus 0-12 obstacles, 4.9 per scene on average)
+  method                                    formed  obstacle contact  success
+  B (no camera)                               81%         69%           26%
+  E1 (B + depth branch, fine-tuned)           78%         42%           44%
+  E3b (E1 + obstacle contact term)            58%         22%           46%
+  E2 (CNN + GRU from scratch, 25k its)        98%         20%           77%
+  E2b (E2 + 15k its)                          98%         16%           81%
+  The camera policy cuts obstacle contacts by three quarters while keeping shape quality. The remaining contacts are
+  brief grazes in the first second, on steep climbs or dives toward the shape, where the obstacle is above or below
+  the camera's narrow vertical view (diagnosis in docs/phase9.md).
+
+6.3 Earlier milestones (2D, Phases 2-4, held-out test set of 115 scenes)
+  method                         coverage  formed  time to form  contact
+  Hungarian + PD                   100.0%    100%      4.75 s      0%
+  Boids, tuned                      95.1%     87%      6.47 s      4%
+  Phase 2 policy                    99.9%     99%      3.70 s     55%
+  Phase 4 policy (contact term)     98.9%     90%      3.80 s      0.9%
+  On an extended set of 580 scenes, including 10 shape families no method was trained on, the Phase 4 policy
+  reached 99.3% coverage with 3.1% contact (Boids 97.1%, 3.3%).
+
+6.4 3D and transfer (Phases 7-8)
+  - 3D test set (190 scenes, unseen wireframes cone / pyramid / prism and tilted held-out 2D content): 99.2%
+    coverage with 5.3% contact (two-stage training), 98.1% with 2.6% (contact term from the start, policy B).
+  - Without retraining, in Crazyflow's full quadrotor model (attitude, motors, firmware controller, 16 Crazyflies):
+    99.1% coverage (2D) and 97.9% (3D), no crashes. Control lag alone raises contact to 26-35% of scenes; drag
+    cancels most of it.
+
+6.5 E2b under realistic dynamics (lag, drag, gravity; same 185 knock-out scenes)
+  Without retraining; physics stepped at 1/60 s, policy at 0.05 s; lag = 1/15 s delay + smoothing at 12 /s
+  (Back to Newton's Laws), drag = 0.05 |v| v + 0.46 v (Crazyflie), gravity with thrust capped at 1.49 g
+  (docs/figures/phase9/realistic_test.txt, scripts/eval_realistic9.py). Averaged over 0, 1, 2, 4 knock-outs:
+
+  physics                  policy  coverage  formed  contact  closest pair  recovery
+  training simulator       E2b       99.8%     98%     0.5%      17 cm      2.2 s
+                           B         96.6%     81%     2.7%      21 cm      3.2 s
+  lag only                 E2b       99.3%     95%    49%        10 cm      3.8 s
+                           B         95.7%     80%    31%        13 cm      3.7 s
+  drag only                E2b       99.7%     98%     0%        21 cm      2.3 s
+                           B         95.4%     74%     0%        22 cm      3.4 s
+  gravity only             E2b       99.8%     98%     2.7%      17 cm      2.3 s
+  lag + drag + gravity     E2b       99.6%     96%     6.5%      16 cm      2.7 s
+                           B         95.5%     76%     1.6%      20 cm      3.7 s
+
+  - E2b keeps its shape quality under every effect (coverage >= 98.9% in every case, formed 94-100%) and stays
+    well ahead of B. Recovery slows by about 0.5 s with all effects on.
+  - Lag is the effect that matters, and it hits safety, not coverage. A 1/15 s response delay makes E2b's drones,
+    which fly closer together than B's, touch in about half the scenes. Drag damps the motion and cancels most of
+    it: with all three effects, contact is 6.5% of scenes (0.5% in the training simulator).
+  - Gravity changes nothing: the policy asks for at most 2 m/s^2, well within the Crazyflie's thrust.
+  - Fix (not done): train with lag and randomized drag in the differentiable simulator, as Back to Newton's Laws
+    does.
+
+
+7. CONTRIBUTIONS
+----------------
+  1. Decentralized swarm shape formation trained by differentiable simulation: a shared policy, with no goal
+     assignment anywhere at run time, learned by backpropagating a Hungarian-matched shape loss through the whole
+     flight. It forms held-out characters, shapes and 3D wireframes at 98-100% coverage.
+  2. Evidence for what such a policy needs: without assigned goals, drones must see the drones they compete with
+     (8 nearest: 66% test coverage; all 15: 90%, and 99.9% once trained on 10 s flights with a stronger collision
+     term; a 1 m sensing radius: 46%).
+  3. A closest-approach loss term that turns a near-perfect but crash-prone policy into a safe one (contact 55% ->
+     about 1-3% of scenes) at almost no cost in coverage, in 2D and 3D.
+  4. Extension of Back to Newton's Laws' depth camera + CNN + GRU from navigation to cooperative shape formation
+     with obstacles and drone losses. The final policy E2b matches a centralized planner on coverage, forms faster,
+     and recovers from losing up to 4 of 16 drones about 1.7 s faster.
+  5. Transfer: the policies keep their coverage (within 2 points; E2b within 0.5) under lag, drag and gravity,
+     and in a full quadrotor simulator, without retraining. Lag raises contact; drag cancels most of it.
+  6. A live browser demo (JavaScript port, checked against PyTorch to 1e-6) in which visitors pick or spell shapes,
+     add obstacles and knock drones out.
+
+
+8. LIMITATIONS AND FUTURE WORK
+------------------------------
+Limitations
+  - Global sensing: every drone sees all 15 others and all 16 goals. Execution is decentralized, but the sensing is
+    not local; strictly local versions fell far short.
+  - One swarm size (16) and one seed per configuration; no confidence intervals across seeds.
+  - E2b's memory (GRU) is only trained on 10 s flights. Past that it drifts: a formed shape falls apart between
+    20 and 30 s, and new targets or knock-outs after 10 s fail. Resetting the memory to zero fixes it; the demo
+    does this every 10 s and on every new target or knock-out.
+  - About 16% of obstacle scenes still have a graze, from the camera's narrow vertical view.
+  - The RL comparison (PPO, implemented in swarm/ppo.py) was never trained, so the "differentiable is more
+    efficient than RL" claim is not measured here.
+  - Simulation only; no real drones.
+Future work
+  - Train PPO on the same task and compare sample efficiency and final quality.
+  - Train with longer flights, mid-flight retargets and random memory resets, so the GRU stays stable.
+  - Let the camera pitch follow the 3D velocity (or add a second camera) and widen the obstacle margin.
+  - Train with lag and randomized drag in the differentiable simulator (as Back to Newton's Laws does).
+  - Local sensing with communication, different swarm sizes, several seeds.
+  - Fly on real Crazyflies.

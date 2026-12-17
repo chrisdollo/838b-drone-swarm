@@ -1,6 +1,6 @@
 # Phase 9: Depth camera for obstacle avoidance, and robustness to losing drones
 
-**Status:** planned 2026-12-16; put on standby, then restarted the same day as runs E1 and E2, which replace runs 1–4. E1 finished (15k iterations), E2 finished (25k iterations, 17:02 EST). E3 (obstacle contact weight 10) collapsed and was cancelled; E3b (weight 1) finished (15k iterations, 17:37 EST). E2b (E2 continued from final.pt for 15k more iterations, 3e-4 → 1e-5) training on the cluster since 21:51 EST (job 8989994_4).
+**Status:** planned 2026-12-16; put on standby, then restarted the same day as runs E1 and E2, which replace runs 1–4. E1 finished (15k iterations), E2 finished (25k iterations, 17:02 EST). E3 (obstacle contact weight 10) collapsed and was cancelled; E3b (weight 1) finished (15k iterations, 17:37 EST). E2b (E2 continued from final.pt for 15k more iterations, 3e-4 → 1e-5) finished 2026-12-17 01:30 EST and is the best Phase 9 policy. No jobs are running.
 **Question:** can a forward depth camera, added to the 3D policy's relative-state inputs, let the swarm fly around obstacles to its shape without losing formation quality? And can the same policy keep forming the shape when drones are knocked out mid-flight?
 
 ## Motivation
@@ -257,3 +257,44 @@ E3 (weight 10) collapsed: the obstacle term (about 1.35) dwarfed the shape loss 
 - Not a heading lag: the camera heading is within 5° of the horizontal velocity.
 
 Reading: the remaining contacts come from the first second, when drones climb or dive steeply out of the start box toward a shape 1–2 m away, past obstacles placed on the start–goal lines. The camera's heading follows only the horizontal velocity and its vertical view is narrow, so a steep path skims spheres at the edge of, or outside, the image; the per-step hinge (15 cm) leaves about 0.25 s at the measured approach speed.
+
+### E2 past 10 s: its memory drifts (found while porting it to the demo, 2026-12-17)
+E2 `final.pt` in the browser demo's JavaScript port (checked against PyTorch: depth images, observations, actions and GRU state agree to 1e-6, and a 20-step closed-loop flight to 5e-7 m). The flights below use lag, drag and gravity, the demo's defaults; the ideal simulator gave the same picture. 4 scenes per shape, N = 16, no obstacles.
+
+| What | GRU state kept | GRU state reset to zero |
+| --- | --- | --- |
+| Hold a formed helix or pyramid (coverage at 10 / 20 / 30 / 40 s) | 16 / 13–16 / 0–2 / 0–2 of 16 | 16 of 16 at every check (reset every 10 s) |
+| New target (upright A) picked after a 10 s cube flight, 9 s later | 0–3 of 16 | 16 of 16 |
+| 3 knocked out at 10 s, shape redrawn, 10 s later | 1–6 of 13 | 13 of 13 |
+| 3 knocked out at 4 s (as in training), 10 s later | 12–13 of 13 | — |
+
+- **E2 only works inside the 10 s horizon it was trained on.** It forms and holds the shape for 10 s, and its test numbers (all 10 s flights) stand. But its GRU state is never trained past 200 steps. After about 20 s it drifts far enough that the swarm leaves a formed shape, and reacts badly to anything new.
+- **B (no memory) doesn't have this problem:** it retargets and recovers from late knock-outs at 13–16 of 16.
+- The demo resets E2's state to zero on every new target, every knock-out and every 10 s of flight. A proper fix would be to train with longer flights or with retargets, or to reset the state on purpose as part of the method.
+
+### E2b: E2 trained for longer (finished 2026-12-17 01:30 EST)
+E2 continued from `final.pt` for 15k more iterations (fresh AdamW, 3e-4 → 1e-5 cosine; otherwise as E2; job 8989994_4, about 3.6 h). Validation table: `runs/phase9/E2b/seed0/progress.txt`.
+
+- **Validation:** after an early dip from the higher learning rate (success 71% at iteration 1,500), it hovered at 15–19% obstacle contact and 78–82% success through the run, then ended at 99.7% coverage, 98% formed, 1.5% drone contact, **16.5% obstacle contact, 81% success** (E2: 17.5%, 79%). Recovery after a knock-out 1.90 s (E2: 2.05 s). `best.pt` is iteration 14,000 (100% coverage); use `final.pt` for consistency with E2.
+- **Test sets** (added to `docs/figures/phase9/test_results{,_15s}.txt`), 10 s, averaged over m = 0, 1, 2, 4:
+
+| | With obstacles: formed | Drone contact | Obstacle contact | Success | Without obstacles: formed | Success |
+| --- | --- | --- | --- | --- | --- | --- |
+| E2 | 98% | 1.1% | 20.3% | 77% | 98% | 98% |
+| **E2b** | 98% | 1.8% | **15.9%** | **81%** | 98% | 98% |
+
+- On held-out shapes the longer training lowers obstacle contact by about 4 points (20% → 16%) and raises success by about 4 points, with shapes and knock-out handling unchanged; drone contact rises slightly (one more scene in 185). E2b is the best Phase 9 policy.
+- The 15 s drift after forming remains (formed 98% → 92–98% at 15 s, as for E2): longer training on 10 s flights does not fix it.
+- The diagnosis above still applies: what is left are first-second grazes on steep climbs and dives, which more training on the same camera does not reach.
+
+### E2b vs the baselines, and under realistic dynamics (2026-12-17)
+Both on the knock-out test set without obstacles (185 scenes; m = 0, 1, 2, 4), 10 s, averaged over m.
+- **Baselines** ([scripts/eval_baselines9.py](../scripts/eval_baselines9.py), [figures/phase9/baselines_test.txt](figures/phase9/baselines_test.txt)). Hungarian + PD re-matches the survivors at the knock-out; Boids is the tuned Phase 3 rule set in 3D.
+  - Hungarian + PD: 99.7% coverage, 98% formed, 0% contact, recovery 3.8–4.2 s.
+  - Boids: 95.1%, 76%, 8.8%, 4.4–4.6 s.
+  - E2b: 99.8%, 98%, 0.5%, 2.2–2.3 s. It matches the centralized planner and re-forms about 1.7 s faster.
+- **Realistic dynamics** ([scripts/eval_realistic9.py](../scripts/eval_realistic9.py), [figures/phase9/realistic_test.txt](figures/phase9/realistic_test.txt); Phase 8 effects, no retraining, cluster job 8995445).
+  - E2b keeps 98.9–100% coverage under every effect.
+  - Lag alone: contact in about 49% of scenes (B: 31%).
+  - Drag alone: 0%.
+  - All three: 99.6% coverage, 96% formed, 6.5% contact, recovery 2.7 s (B: 95.5%, 76%, 1.6%, 3.7 s).
