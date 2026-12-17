@@ -3,7 +3,9 @@
 // initial_yaw, DepthPolicy) and swarm/obstacles.py (sample_obstacles, surface_distance, ray hits).
 // Weights come from demo/assets/policy_3d_e2.json (scripts/export_demo.py --e2), as base64 float32.
 //
-// Obstacles: { c: [x, y, z], r, kind } with kind 0 = sphere, 1 = vertical cylinder (infinite, c[2] unused).
+// Obstacles: { c: [x, y, z], r, kind, hh } with kind 0 = sphere, 1 = vertical cylinder. A cylinder with a half-length
+// hh is a floating pillar with flat ends from c[2] - hh to c[2] + hh (demo only); without hh it is infinite, as in
+// training (swarm/obstacles.py), and c[2] is unused.
 
 export const SPHERE = 0, CYLINDER = 1;
 const EPS = 1e-9;
@@ -12,6 +14,8 @@ const EPS = 1e-9;
 export const HEADING = { yaw_rate: 6.0, yaw_min_speed: 0.1 };
 export const OBSTACLES = { n_max: 12, radius_range: [0.1, 0.5], place_jitter: 0.2, place_tries: 30,
   start_clearance: 0.15, goal_clearance: 0.3, contact_radius: 0.05 };
+// demo only: pillars float in the air with a random length (decided 2026-12-17); training's pillars were infinite
+export const PILLAR_LENGTH = [0.5, 2.0];   // m
 
 // ---------------------------------------------------------------- weights
 
@@ -64,6 +68,30 @@ function sphereT(ox, oy, oz, dx, dy, dz, cx, cy, cz, r, n) {
   return t > 0 ? t : Infinity;
 }
 
+// first positive hit of o + t d on a finite vertical cylinder with flat ends (side or end discs); 0 if o is inside
+export function pillarT(ox, oy, oz, dx, dy, dz, ob) {
+  const [cx, cy, cz] = ob.c, r = ob.r, lo = cz - ob.hh, hi = cz + ob.hh;
+  const ex = ox - cx, ey = oy - cy;
+  if (ex * ex + ey * ey < r * r && oz > lo && oz < hi) return 0;
+  let t = Infinity;
+  const a = dx * dx + dy * dy;
+  if (a > EPS) {                                   // side: the circle in xy, then the hit must lie between the ends
+    const b = dx * ex + dy * ey, cc = ex * ex + ey * ey - r * r, disc = b * b - a * cc;
+    if (disc > 0) {
+      const ts = (-b - Math.sqrt(disc)) / a;
+      if (ts > 0) { const z = oz + ts * dz; if (z >= lo && z <= hi) t = ts; }
+    }
+  }
+  if (Math.abs(dz) > EPS) for (const zc of [lo, hi]) {      // end discs
+    const tc = (zc - oz) / dz;
+    if (tc > 0 && tc < t) {
+      const x = ex + tc * dx, y = ey + tc * dy;
+      if (x * x + y * y <= r * r) t = tc;
+    }
+  }
+  return t;
+}
+
 /** Depth image of drone i: [H / pool * W / pool] values 3 / depth - 0.6 after max-pooling (noise off, as in the
  *  Phase 9 evaluation). Sees the obstacles and the other drones in `pos` (ellipsoids). */
 export function renderDepth(policy, pos, yaw, i, obst) {
@@ -79,7 +107,8 @@ export function renderDepth(policy, pos, yaw, i, obst) {
     const dx = c * hx - s * hy, dy = s * hx + c * hy;
     let t = Infinity;
     for (const ob of obst) {
-      const tt = ob.kind === CYLINDER ? sphereT(ox, oy, 0, dx, dy, 0, ob.c[0], ob.c[1], 0, ob.r, 2)
+      const tt = ob.kind === CYLINDER
+        ? (ob.hh === undefined ? sphereT(ox, oy, 0, dx, dy, 0, ob.c[0], ob.c[1], 0, ob.r, 2) : pillarT(ox, oy, oz, dx, dy, dz, ob))
         : sphereT(ox, oy, oz, dx, dy, dz, ob.c[0], ob.c[1], ob.c[2], ob.r, 3);
       if (tt < t) t = tt;
     }
@@ -354,8 +383,13 @@ export function yawToward(p, goals) {
 export function surfaceDistance(p, obst) {
   let d = Infinity;
   for (const ob of obst) {
-    const dx = p[0] - ob.c[0], dy = p[1] - ob.c[1], dz = ob.kind === CYLINDER ? 0 : p[2] - ob.c[2];
-    d = Math.min(d, Math.hypot(dx, dy, dz) - ob.r);
+    const dx = p[0] - ob.c[0], dy = p[1] - ob.c[1];
+    if (ob.kind !== CYLINDER) d = Math.min(d, Math.hypot(dx, dy, p[2] - ob.c[2]) - ob.r);
+    else if (ob.hh === undefined) d = Math.min(d, Math.hypot(dx, dy) - ob.r);
+    else {                                         // finite pillar: signed distance to a capped cylinder
+      const qr = Math.hypot(dx, dy) - ob.r, qz = Math.abs(p[2] - ob.c[2]) - ob.hh;
+      d = Math.min(d, Math.hypot(Math.max(qr, 0), Math.max(qz, 0)) + Math.min(Math.max(qr, qz), 0));
+    }
   }
   return d;
 }
@@ -366,7 +400,8 @@ function gauss(rand) {
 }
 
 /** sample_obstacles (data version 2, kind drawn once per obstacle), always with obstacles (1..n_max): each is
- *  placed on a random start-to-goal segment (fraction 0.2-0.8) plus jitter, clear of every start and goal. */
+ *  placed on a random start-to-goal segment (fraction 0.2-0.8) plus jitter, clear of every start and goal.
+ *  Demo change: a pillar floats, with a random length PILLAR_LENGTH centred on that point (training: infinite). */
 export function sampleObstacles(starts, goals, cfg, rand = Math.random) {
   const out = [];
   const k = 1 + Math.floor(rand() * cfg.n_max);
@@ -378,7 +413,8 @@ export function sampleObstacles(starts, goals, cfg, rand = Math.random) {
       const s = starts[Math.floor(rand() * starts.length)], g = goals[Math.floor(rand() * goals.length)];
       const f = 0.2 + 0.6 * rand();
       const c = s.map((x, i) => x + f * (g[i] - x) + cfg.place_jitter * gauss(rand));
-      const ob = { c, r, kind };
+      const ob = kind === CYLINDER
+        ? { c, r, kind, hh: (PILLAR_LENGTH[0] + rand() * (PILLAR_LENGTH[1] - PILLAR_LENGTH[0])) / 2 } : { c, r, kind };
       if (starts.every((p) => surfaceDistance(p, [ob]) >= cfg.start_clearance)
           && goals.every((p) => surfaceDistance(p, [ob]) >= cfg.goal_clearance)) { out.push(ob); break; }
     }

@@ -23,6 +23,7 @@
       <p class="sub">16 drones, one shared neural network, no assigned goals.</p>
       <select id="policy-select" hidden aria-label="Policy"></select>
       <p class="policy" id="policy-label">loading policy…</p>
+      <p class="hint" id="policy-hint" hidden>E2b sees a forward depth image (heading = green LED, follows its horizontal velocity). Its GRU memory starts from zero every 10 s and with each new target or knock-out: it was trained on 10 s flights, and past that its memory drifts.</p>
       <p class="policy"><a id="mode-link" href="?mode=2d"></a></p>
     </header>
 
@@ -67,7 +68,7 @@
         <button id="obst-toggle" class="toggle">Obstacles</button>
         <button id="obst-new">New obstacles</button>
       </div>
-      <p class="hint">1–12 spheres and pillars between the drones and the shape, placed as in Phase 9 training; new ones with every target. Only E2 sees them (depth camera); B flies through. A drone lights red when it touches one.</p>
+      <p class="hint">1–12 spheres and pillars between the drones and the shape, placed as in Phase 9 training, but pillars float (0.5–2 m long). They stay when you pick a new shape; any within 0.3 m of a new goal is removed. Only E2b sees them (depth camera); B flies through. A drone lights red when it touches one.</p>
     </section>
 
     <section>
