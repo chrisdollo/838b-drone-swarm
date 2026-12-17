@@ -1,6 +1,6 @@
 // Live demo: the trained policy flies 16 point-mass drones (same simulator as training, dt 0.05 s),
 // drawn as 3D quadrotors. Two modes:
-//   3D (default)  a dropdown picks the policy: E2 (Phase 9: depth camera + GRU, the default) or B (Phase 7: relative
+//   3D (default)  a dropdown picks the policy: E2b (Phase 9: depth camera + GRU, the default) or B (Phase 7: relative
 //                 states only, contact term from the start); obstacles optional; sim (x, y, z) -> three.js (x, H + z, -y)
 //   2D (?mode=2d) the Phase 4 policy; sim (x, y) -> three.js (x, ALT, -y), every drone at ALT metres
 import * as THREE from "three";
@@ -9,7 +9,7 @@ import { stepReal, newActuator, sampleStarts, dist } from "./core/sim.js";
 import { act } from "./core/policy.js";
 import { actE2, prepareE2, updateYaw, yawToward, zeroHidden, sampleObstacles, surfaceDistance, HEADING, OBSTACLES,
   CYLINDER } from "./core/depth.js";
-import { sampleGoals, transform, drawingToGoals } from "./core/shapes.js";
+import { sampleGoals, thinGoals, transform, drawingToGoals } from "./core/shapes.js";
 import { coverage } from "./core/hungarian.js";
 import { Drone } from "./drone.js";
 
@@ -17,9 +17,10 @@ const ALT = 1.0;           // 2D: flight altitude
 const H = 2.3;             // 3D: height of the sim origin (the 4 m start cube then spans 0.3-4.3 m)
 const params = new URLSearchParams(location.search);
 const MODE3 = params.get("mode") !== "2d";
-// 3D policies for the dropdown (?policy3d=b picks B at load)
+// 3D policies for the dropdown (?policy3d=b picks B at load). assets/policy_3d_e2.json holds the E2-architecture
+// policy exported by export_demo.py --e2: E2b (E2 trained 15k iterations longer), the best Phase 9 policy.
 const POLICIES3D = {
-  e2: { file: "assets/policy_3d_e2.json", label: "E2: depth camera + GRU (Phase 9)" },
+  e2b: { file: "assets/policy_3d_e2.json", label: "E2b: depth camera + GRU (Phase 9)" },
   b: { file: "assets/policy_3d.json", label: "B: relative states only (Phase 7)" },
 };
 const policyCache = {};
@@ -29,7 +30,7 @@ async function loadPolicy(file) {
 }
 // ?policy=phase2 loads assets/policy_phase2.json (export_demo.py --name phase2), e.g. to compare with the default
 const CUSTOM = params.get("policy");
-let policyKey = POLICIES3D[params.get("policy3d")] ? params.get("policy3d") : "e2";
+let policyKey = POLICIES3D[params.get("policy3d")] ? params.get("policy3d") : "e2b";
 let [policy, presets, presets3] = await Promise.all([
   loadPolicy(CUSTOM ? `assets/policy_${CUSTOM}.json` : MODE3 ? POLICIES3D[policyKey].file : "assets/policy.json"),
   fetch("assets/presets.json").then((r) => r.json()),
@@ -118,6 +119,15 @@ let freshSwarm = false;   // no step flown yet: headings still to be set toward 
 let obstaclesOn = MODE3 && params.get("obstacles") !== "0";
 let obstacles = [];       // { c: [x, y, z], r, kind } in sim coordinates
 let obstHits = 0;         // drones touching an obstacle (centre within 5 cm of its surface), counted per event
+// E2's GRU memory was trained on 10 s flights that start from zero; past that its state drifts (a formed shape falls
+// apart after ~20 s, a later target or knock-out fails). So it restarts from zero on every new target, every
+// knock-out, and every MEMORY_SPAN seconds, making each stretch look like a training flight.
+const MEMORY_SPAN = 10;   // s
+let memoryTime = 0;       // s since E2's memory last started from zero
+function resetMemory() {
+  memoryTime = 0;
+  if (policy.kind === "e2") for (const d of drones) d.h = zeroHidden(policy);
+}
 
 const ringGeo = new THREE.TorusGeometry(0.06, 0.0045, 8, 40);
 const dotGeo = new THREE.CircleGeometry(0.03, 24);
@@ -147,6 +157,7 @@ function setGoals(newGoals, strokes, label, heldOut, redraw = false) {
     const mat = new THREE.LineBasicMaterial({ color: 0x4cc9f0, transparent: true, opacity: 0.35 });
     outlineGroup.add(st.closed ? new THREE.LineLoop(geo, mat) : new THREE.Line(geo, mat));
   }
+  resetMemory();
   if (redraw) return;       // the same target with fewer goals: the flight goes on
   targetTime = 0;
   formedFor = 0;
@@ -155,9 +166,16 @@ function setGoals(newGoals, strokes, label, heldOut, redraw = false) {
 }
 
 /** 3D: sample the current target with one goal per live drone. */
-function targetGoals(n) {
-  return sampleGoals(target.strokes, n, { cornerDeg: presets.corner_deg, minPerStroke: target.minPerStroke,
-    minDist: presets.min_dist, u: target.u });
+function targetGoals(n, t = target) {
+  const opts = { cornerDeg: presets.corner_deg, minPerStroke: t.minPerStroke, minDist: presets.min_dist, u: t.u };
+  const g = sampleGoals(t.strokes, n, opts);
+  if (g) return g;
+  // can't be drawn with exactly n points (the cube below 16): thin out the smallest sample above n
+  for (let m = n + 1; m <= N + 8; m++) {
+    const more = sampleGoals(t.strokes, m, opts);
+    if (more) return thinGoals(more, n);
+  }
+  return null;
 }
 
 /** After a knock-out (3D): the same placed shape, redrawn with as many goals as drones left. */
@@ -171,26 +189,35 @@ function redrawForSurvivors() {
 // ---------------------------------------------------------------- obstacles
 const obstMat = new THREE.MeshStandardMaterial({ color: 0x9a8670, roughness: 0.75, metalness: 0.05,
   transparent: true, opacity: 0.55, depthWrite: false });
-const PILLAR_TOP = 7;     // m above the floor (pillars are infinite in the simulator)
 
 function drawObstacles() {
   obstGroup.clear();
   for (const ob of obstacles) {
-    const m = ob.kind === CYLINDER
-      ? new THREE.Mesh(new THREE.CylinderGeometry(ob.r, ob.r, PILLAR_TOP, 40), obstMat)
+    const m = ob.kind === CYLINDER                 // floating pillar, axis vertical (three.js y)
+      ? new THREE.Mesh(new THREE.CylinderGeometry(ob.r, ob.r, 2 * ob.hh, 40), obstMat)
       : new THREE.Mesh(new THREE.SphereGeometry(ob.r, 40, 24), obstMat);
-    if (ob.kind === CYLINDER) m.position.copy(toWorld(ob.c, PILLAR_TOP / 2));
-    else m.position.copy(toWorld(ob.c));
+    m.position.copy(toWorld(ob.c));
     m.castShadow = m.receiveShadow = true;
     obstGroup.add(m);
   }
   $("hud-obst").textContent = obstaclesOn ? `${obstacles.length}` : "off";
 }
 
-/** New obstacles between the drones and the goals (Phase 9 generator), if obstacles are on. */
+/** New obstacles between the drones and the goals (Phase 9 generator), if obstacles are on. Only on a new swarm,
+ *  New obstacles, or turning obstacles on: a new target keeps them (keepObstacles). */
+let obstaclesPlaced = false;
 function rollObstacles() {
-  obstacles = obstaclesOn && drones.length && goals.length
-    ? sampleObstacles(drones.map((d) => d.pos), goals, OBSTACLES) : [];
+  obstaclesPlaced = obstaclesOn && drones.length > 0 && goals.length > 0;
+  obstacles = obstaclesPlaced ? sampleObstacles(drones.map((d) => d.pos), goals, OBSTACLES) : [];
+  drawObstacles();
+}
+
+/** A new target keeps the obstacles, minus those closer than goal_clearance to a new goal (as in training). */
+function keepObstacles() {
+  if (!obstaclesPlaced) { rollObstacles(); return; }   // first target with obstacles on
+  const n = obstacles.length;
+  obstacles = obstacles.filter((ob) => goals.every((p) => surfaceDistance(p, [ob]) >= OBSTACLES.goal_clearance));
+  if (obstacles.length < n) toast(`Removed ${n - obstacles.length} obstacle${n - obstacles.length > 1 ? "s" : ""} too close to the new goals`);
   drawObstacles();
 }
 
@@ -220,15 +247,16 @@ function setPreset(kind, name) {
   const size = kind === "char" ? presets.char_size : kind === "shape3d" ? presets3.shape3d_size : presets.shape_size;
   const strokes = D === 3 ? place3d(entry.strokes, size, kind !== "shape3d") : transform(entry.strokes, size);
   const n = D === 3 && drones.length ? drones.length : N;      // 3D: one goal per live drone
-  const u = Math.random(), minPerStroke = kind === "char" ? 2 : 1;
-  const g = sampleGoals(strokes, n, { cornerDeg: presets.corner_deg, minPerStroke, minDist: presets.min_dist, u });
-  if (!g) { toast(`Couldn't place ${n} goals on '${name}'`); return false; }
-  lastPreset = [kind, name];
   const pretty = name.replace("3d", " 3D").replace("_", " ");
   const label = kind === "char" ? `Character ${name}` : pretty[0].toUpperCase() + pretty.slice(1);
-  target = { strokes, minPerStroke, u, label, heldOut: entry.split === "held-out" };
-  setGoals(g, strokes, label, entry.split === "held-out");
-  if (D === 3) rollObstacles();
+  const t = { strokes, minPerStroke: kind === "char" ? 2 : 1, u: Math.random(), label, heldOut: entry.split === "held-out" };
+  const g = D === 3 ? targetGoals(n, t)
+    : sampleGoals(strokes, n, { cornerDeg: presets.corner_deg, minPerStroke: t.minPerStroke, minDist: presets.min_dist, u: t.u });
+  if (!g) { toast(`Couldn't place ${n} goals on '${name}'`); return false; }
+  lastPreset = [kind, name];
+  target = t;
+  setGoals(g, strokes, label, t.heldOut);
+  if (D === 3) keepObstacles();
   document.querySelectorAll(".buttons button").forEach((b) => b.classList.toggle("active", b.dataset.key === `${kind}:${name}`));
   return true;
 }
@@ -263,6 +291,7 @@ function spawn(starts) {
   drones = []; wrecks = [];
   swarmStarts = starts.map((p) => [...p]);
   freshSwarm = true;
+  memoryTime = 0;
   starts.forEach((p, i) => {
     const drone = new Drone(i / N);
     const hit = new THREE.Mesh(new THREE.SphereGeometry(0.1, 8, 8),
@@ -285,6 +314,7 @@ function knockOut(entry) {
   entry.drone.knockOut(entry.vel);
   wrecks.push(entry.drone);
   if (D === 3) redrawForSurvivors();
+  resetMemory();
 }
 
 // ---------------------------------------------------------------- simulation
@@ -300,6 +330,8 @@ function simStep() {
     const pos = drones.map((d) => d.pos), vel = drones.map((d) => d.vel);
     drones.forEach((d) => { d.prev = [...d.pos]; d.prevZ = d.act.z; d.prevYaw = d.yaw; });
     let cmd;
+    if (memoryTime >= MEMORY_SPAN - 1e-9) resetMemory();
+    memoryTime += DT;
     if (policy.kind === "e2") {
       const out = actE2(policy, pos, vel, drones.map((d) => d.yaw), drones.map((d) => d.h), goals, obstacles);
       cmd = out.cmd;
@@ -624,6 +656,7 @@ function frame() {
 function showPolicy() {
   $("policy-label").textContent = `policy: ${policy.source} (it ${policy.iteration}` +
     (policy.val_coverage != null ? `, val ${(policy.val_coverage * 100).toFixed(1)}%)` : ")");
+  $("policy-hint").hidden = policy.kind !== "e2";
 }
 showPolicy();
 newSwarm();

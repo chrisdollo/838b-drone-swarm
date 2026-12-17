@@ -96,6 +96,22 @@ export function sampleGoals(strokes, n, { cornerDeg = 45, minPerStroke = 1, minD
   return null;
 }
 
+/** Demo only (not in swarm/shapes.py): keep n of the goals, evenly spread, by repeatedly dropping the goal closest
+ *  to another (the later one of the pair). For shapes the sampler can't draw with exactly n points: the cube's
+ *  edge strokes share corners, so after merging only 16 works. */
+export function thinGoals(goals, n) {
+  const g = goals.map((p) => [...p]);
+  while (g.length > n) {
+    let worst = -1, best = Infinity;
+    for (let i = 0; i < g.length; i++) for (let j = 0; j < i; j++) {
+      const d = norm(sub(g[i], g[j]));
+      if (d < best) { best = d; worst = i; }
+    }
+    g.splice(worst, 1);
+  }
+  return g;
+}
+
 /** Scale, rotate (radians) and move strokes (as swarm.shapes.transform). */
 export function transform(strokes, scale, angle = 0, center = [0, 0]) {
   const c = Math.cos(angle), s = Math.sin(angle);

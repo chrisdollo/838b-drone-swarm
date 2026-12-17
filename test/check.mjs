@@ -3,7 +3,8 @@
 import { readFileSync } from "node:fs";
 import { observe, forward, act } from "../src/core/policy.js";
 import { stepReal, newActuator, step } from "../src/core/sim.js";
-import { prepareE2, renderDepth, observe9, actE2, updateYaw, yawToward, zeroHidden, HEADING, OBSTACLES } from "../src/core/depth.js";
+import { prepareE2, renderDepth, observe9, actE2, updateYaw, yawToward, zeroHidden, HEADING, OBSTACLES,
+  pillarT, surfaceDistance, sampleObstacles, PILLAR_LENGTH } from "../src/core/depth.js";
 import { sampleGoals, transform, drawingToGoals } from "../src/core/shapes.js";
 import { assign, coverage } from "../src/core/hungarian.js";
 
@@ -89,6 +90,44 @@ for (const [name, c, pol] of [["2D", cases.physics_case, policy], ["3D", cases3.
   const t0 = performance.now();
   for (let k = 0; k < 5; k++) actE2(pe, pos, vel, yaw, hs, r.goals, obst);
   console.log(`     E2 speed: ${((performance.now() - t0) / 5).toFixed(1)} ms per control step (16 drones, ${obst.length} obstacles)`);
+}
+// Floating pillars (demo only, no Python reference): ray hits vs sphere tracing on the signed distance, and the
+// signed distance vs a dense sampling of the pillar's surface
+{
+  let worstT = 0, worstD = 0, hits = 0;
+  const R = Math.random;
+  for (let k = 0; k < 400; k++) {
+    const ob = { c: [R() * 2 - 1, R() * 2 - 1, R() * 2 - 1], r: 0.1 + 0.4 * R(), kind: 1, hh: 0.25 + 0.75 * R() };
+    const o = [R() * 6 - 3, R() * 6 - 3, R() * 6 - 3];
+    if (surfaceDistance(o, [ob]) <= 0) continue;
+    let d = [R() * 2 - 1, R() * 2 - 1, R() * 2 - 1];
+    if (k % 2) d = ob.c.map((x, i) => x - o[i] + 0.3 * (R() - 0.5));    // half the rays aim at the pillar
+    const t = pillarT(...o, ...d, ob);
+    let s = 0;                                        // sphere tracing in units of |d|
+    const n = Math.hypot(...d);
+    for (let it = 0; it < 2000; it++) {
+      const dist = surfaceDistance(o.map((x, i) => x + s * d[i]), [ob]);
+      if (dist < 1e-7) break;
+      s += dist / n;
+      if (s > 50) { s = Infinity; break; }
+    }
+    if (Number.isFinite(t)) hits++;
+    worstT = Math.max(worstT, Number.isFinite(t) || Number.isFinite(s) ? Math.abs(t - s) : 0);
+    // signed distance vs the closest of many surface points (outside points only)
+    let best = Infinity;
+    for (let a = 0; a < 64; a++) for (let z = 0; z <= 20; z++) for (const rr of [ob.r, ob.r * (z % 4) / 4]) {
+      const zz = ob.c[2] - ob.hh + (2 * ob.hh * z) / 20;
+      if (rr < ob.r && z !== 0 && z !== 20) continue;
+      const q = [ob.c[0] + rr * Math.cos(a * Math.PI / 32), ob.c[1] + rr * Math.sin(a * Math.PI / 32), zz];
+      best = Math.min(best, Math.hypot(o[0] - q[0], o[1] - q[1], o[2] - q[2]));
+    }
+    worstD = Math.max(worstD, Math.abs(best - surfaceDistance(o, [ob])));
+  }
+  check("floating pillar ray hits", worstT < 1e-4 && hits > 100, `(${hits} hits, worst gap to sphere tracing ${worstT.toExponential(1)})`);
+  check("floating pillar distance", worstD < 0.06, `(worst gap to sampled surface ${worstD.toFixed(3)} m, sampling grid ~0.05 m)`);
+  const obs = sampleObstacles([[-1.5, -1.5, -1.5], [1.5, 1.5, -1.5]], [[0, 0, 1], [0.5, 0, 1]], OBSTACLES);
+  const lens = obs.filter((o) => o.kind === 1).map((o) => 2 * o.hh);
+  check("sampled pillars", lens.every((L) => L >= PILLAR_LENGTH[0] && L <= PILLAR_LENGTH[1]), `(${lens.length} pillars, lengths ${lens.map((L) => L.toFixed(2)).join(" ")})`);
 }
 // Hungarian: compare with brute force on small random problems
 let worst = 0;
